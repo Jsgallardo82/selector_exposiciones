@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Exposiciones</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <section id="ingreso" class="ingreso">
+    <form id="form-ingreso" class="tarjeta-ingreso">
+      <span class="logo" aria-hidden="true"></span>
+      <p class="sobre-titulo">Física eléctrica</p>
+      <h1>Exposiciones</h1>
+      <p class="pista">Entra con tu número de cédula.</p>
+      <label class="campo-cedula" for="cedula">Cédula</label>
+      <input id="cedula" name="cedula" inputmode="numeric" autocomplete="username" placeholder="Número de cédula" required>
+      <p id="error-ingreso" class="error-ingreso" hidden></p>
+      <button class="btn" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <div class="app" id="vista-estudiante" hidden>
+    <header class="barra">
+      <div class="marca">
+        <span class="logo" aria-hidden="true"></span>
+        <div>
+          <p class="sobre-titulo">Física eléctrica</p>
+          <h1>Exposiciones</h1>
+          <p class="pista" id="pista">Añade temas: cada columna es un grupo.</p>
+          <p class="detalle" id="sesion-estudiante"></p>
+          <p class="detalle" id="notas-estudiante"></p>
+        </div>
+      </div>
+
+      <form id="form-tema" class="form-tema">
+        <input id="nombre-tema" type="text" maxlength="80" placeholder="Nuevo tema de exposición" aria-label="Nuevo tema de exposición" required>
+        <label class="campo-cupo">Cupo
+          <input id="cupo-nuevo" type="number" min="1" max="30" value="6" inputmode="numeric" aria-label="Cupo del tema nuevo">
+        </label>
+        <button class="btn" type="submit">Añadir tema</button>
+      </form>
+
+      <div class="controles">
+        <select id="clase" aria-label="Clase"></select>
+        <button type="button" id="reiniciar" class="btn btn-sec">Reiniciar</button>
+        <button type="button" id="salir-estudiante" class="btn btn-sec">Salir</button>
+      </div>
+    </header>
+
+    <div class="espacio">
+      <aside class="bandeja" data-drop="pool">
+        <div class="bandeja-cabeza">
+          <div class="fila-titulo">
+            <h2>Sin tema</h2>
+            <span id="cuenta-libres" class="chip">0</span>
+            <span id="de-total" class="detalle"></span>
+          </div>
+        </div>
+        <div id="lista" class="lista" data-drop="pool"></div>
+      </aside>
+      <section id="tablero" class="tablero" aria-label="Temas de exposición"></section>
+    </div>
+  </div>
+
+  <div id="vista-admin" class="admin" hidden>
+    <header class="barra barra-simple">
+      <div class="marca">
+        <span class="logo" aria-hidden="true"></span>
+        <div>
+          <p class="sobre-titulo">Física eléctrica</p>
+          <h1>Administración</h1>
+          <p class="pista">Resumen, grupos y kanban de cada clase.</p>
+        </div>
+      </div>
+      <div class="controles">
+        <select id="admin-clase" aria-label="Clase"></select>
+        <button type="button" id="admin-reiniciar" class="btn btn-sec">Reiniciar</button>
+        <button type="button" id="salir-admin" class="btn btn-sec">Salir</button>
+      </div>
+    </header>
+    <nav class="pestanas" role="tablist" aria-label="Secciones de administración">
+      <button type="button" data-pestana="kanban" aria-selected="true">Kanban</button>
+      <button type="button" data-pestana="grupos" aria-selected="false">Grupos</button>
+      <button type="button" data-pestana="resumen" aria-selected="false">Resumen</button>
+    </nav>
+    <section id="panel-resumen" class="panel-admin" role="tabpanel" hidden>
+      <p class="nota-admin">El administrador elige al capitán. El capitán y el administrador pueden cerrar el grupo. Cerrado, los estudiantes ya no entran ni se mueven.</p>
+      <div id="admin-resumen" class="admin-resumen"></div>
+      <div id="admin-lista-resumen"></div>
+    </section>
+    <section id="panel-grupos" class="panel-admin" role="tabpanel" hidden>
+      <form id="admin-form" class="form-tema form-grupo">
+        <input id="admin-nombre" type="text" maxlength="80" placeholder="Nombre del grupo" aria-label="Nombre del grupo" required>
+        <label class="campo-cupo">Alumnos
+          <input id="admin-cupo" type="number" min="1" max="30" value="6" inputmode="numeric" aria-label="Cantidad de alumnos del grupo">
+        </label>
+        <button class="btn" type="submit">Crear grupo</button>
+      </form>
+      <p class="nota-admin">Notas de 0.0 a 5.0. La grupal es de todo el equipo y la individual es de cada estudiante.</p>
+      <div class="admin-rejilla">
+        <section aria-label="Grupos de la clase">
+          <h2>Grupos</h2>
+          <div id="admin-grupos"></div>
+        </section>
+        <aside aria-label="Estudiantes sin grupo">
+          <h2>Sin grupo</h2>
+          <div id="admin-libres" class="admin-libres"></div>
+        </aside>
+      </div>
+    </section>
+    <section id="panel-kanban" class="panel-admin panel-kanban" role="tabpanel">
+      <div class="kanban-filtro">
+        <label for="admin-ver-grupo">Ver</label>
+        <select id="admin-ver-grupo" aria-label="Grupo del kanban"></select>
+      </div>
+      <div class="espacio">
+        <aside class="bandeja" data-drop="pool">
+          <div class="bandeja-cabeza">
+            <div class="fila-titulo">
+              <h2>Sin grupo</h2>
+              <span id="admin-cuenta-libres" class="chip">0</span>
+            </div>
+          </div>
+          <div id="admin-lista" class="lista" data-drop="pool"></div>
+        </aside>
+        <section id="admin-tablero" class="tablero" aria-label="Kanban de la clase"></section>
+      </div>
+    </section>
+  </div>
+  <div id="aviso" class="aviso" role="status"></div>
+  <script src="js/data.js"></script>
+  <script src="js/local.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+.env
+js/data.js
+js/local.js
+sql/002_estudiantes.sql
+asistencia*.csv
