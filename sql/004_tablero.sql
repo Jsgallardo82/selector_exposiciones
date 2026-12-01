@@ -10,6 +10,7 @@ stable
 security definer
 set search_path = public
 as $$
+#variable_conflict use_variable
 declare
   actor text := regexp_replace(coalesce(p_cedula, ''), '\D', '', 'g');
   clase text;
@@ -76,6 +77,7 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+#variable_conflict use_variable
 declare
   actor text := regexp_replace(coalesce(p_actor, ''), '\D', '', 'g');
   alumno text := regexp_replace(coalesce(p_alumno, ''), '\D', '', 'g');
@@ -183,6 +185,7 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+#variable_conflict use_variable
 declare
   nuevo uuid := coalesce(p_id, gen_random_uuid());
   token text := lower(coalesce(p_token, ''));
@@ -231,6 +234,7 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+#variable_conflict use_variable
 declare
   actor text := regexp_replace(coalesce(p_cedula, ''), '\D', '', 'g');
 begin
@@ -269,6 +273,7 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+#variable_conflict use_variable
 begin
   if not public.soy_admin(p_cedula) then
     raise exception 'Solo el administrador puede eliminar grupos';
@@ -288,6 +293,7 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+#variable_conflict use_variable
 declare
   alumno text := regexp_replace(coalesce(p_alumno, ''), '\D', '', 'g');
   nota numeric := case when p_nota is null then null else round(p_nota, 1) end;
@@ -325,6 +331,7 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+#variable_conflict use_variable
 begin
   if not public.soy_admin(p_cedula) then
     raise exception 'Solo el administrador puede vaciar la clase';
@@ -343,6 +350,7 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+#variable_conflict use_variable
 declare
   grupo jsonb;
   alumno text;

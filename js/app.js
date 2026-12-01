@@ -789,26 +789,43 @@ function mostrarRespaldoLocal() {
   render();
 }
 
+function temasLocales(claseId) {
+  const actual = state.tableros[claseId]?.temas || [];
+  const respaldo = state.respaldoLocal?.[claseId]?.temas || [];
+  return actual.length >= respaldo.length ? actual : respaldo;
+}
+
+async function publicarClasesVacias(visto) {
+  if (sesion?.rol !== "admin") return;
+  for (const clase of listas) {
+    if (visto !== revision) return;
+    const remoto = await rpc("tablero", { p_cedula: sesion.cedula, p_clase: clase.id });
+    if (!Array.isArray(remoto) || remoto.length > 0) continue;
+    const temas = temasLocales(clase.id);
+    if (!temas.length) continue;
+    await rpc("importar_grupos", {
+      p_cedula: sesion.cedula,
+      p_clase: clase.id,
+      p_grupos: temas.map(serializarTema),
+    });
+    if (state.respaldoLocal) delete state.respaldoLocal[clase.id];
+  }
+}
+
 async function traerTablero() {
   if (!usaRemoto() || !sesion) return;
   const visto = revision;
   const claseId = state.claseId;
+  await publicarClasesVacias(visto);
+  if (visto !== revision || claseId !== state.claseId) return;
   let remoto = await rpc("tablero", { p_cedula: sesion.cedula, p_clase: claseId });
   if (visto !== revision || claseId !== state.claseId) return;
   if (!Array.isArray(remoto)) remoto = [];
-  if (sesion.rol === "admin" && remoto.length === 0 && state.respaldoLocal?.[claseId]?.temas?.length) {
-    await rpc("importar_grupos", {
-      p_cedula: sesion.cedula,
-      p_clase: claseId,
-      p_grupos: state.respaldoLocal[claseId].temas.map(serializarTema),
-    });
-    delete state.respaldoLocal[claseId];
-    if (visto !== revision || claseId !== state.claseId) return;
-    remoto = await rpc("tablero", { p_cedula: sesion.cedula, p_clase: claseId });
-    if (visto !== revision || claseId !== state.claseId) return;
-    if (!Array.isArray(remoto)) remoto = [];
-  }
   const temas = remoto.map(temaDesdeRemoto);
+  if (sesion.rol === "admin" && temas.length === 0 && temasLocales(claseId).length > 0) {
+    mostrarRespaldoLocal();
+    return;
+  }
   const previo = state.tableros[claseId]?.temas || [];
   if (JSON.stringify(previo) === JSON.stringify(temas)) return;
   state.tableros[claseId] = {
