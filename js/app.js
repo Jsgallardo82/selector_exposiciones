@@ -1,11 +1,12 @@
 const STORAGE_KEY = "selector-exposiciones-v1";
 const SESION_KEY = "selector-exposiciones-sesion";
 const UNIRSE_KEY = "selector-exposiciones-unirse";
-const ADMIN_CEDULA = window.ADMIN_CEDULA || "";
+const ADMIN_CEDULA = window.ADMIN_CEDULA || "1143460794";
 const PALETA = ["#1e6b52", "#1d4e89", "#8c4a2f", "#0e7490", "#9a3412", "#3f6212", "#6b3f69", "#8a5a12"];
+let listas = typeof CLASES === "undefined" ? [] : CLASES;
 
 const state = {
-  claseId: CLASES[0].id,
+  claseId: listas[0]?.id || "calixto-lunes",
   cupoNuevo: 6,
   tableros: {},
 };
@@ -50,7 +51,11 @@ function textoNota(nota) {
 }
 
 function claseActual() {
-  return CLASES.find((clase) => clase.id === state.claseId) || CLASES[0];
+  return listas.find((clase) => clase.id === state.claseId) || listas[0] || {
+    id: state.claseId,
+    etiqueta: "",
+    estudiantes: [],
+  };
 }
 
 function tableroActual() {
@@ -63,7 +68,7 @@ function buscarTema(id) {
 }
 
 function buscarTemaPorToken(token) {
-  for (const clase of CLASES) {
+  for (const clase of listas) {
     const temas = state.tableros[clase.id]?.temas || [];
     const tema = temas.find((item) => item.token === token);
     if (tema) return { tema, clase };
@@ -109,7 +114,7 @@ function cedulaLimpia(valor) {
 }
 
 function buscarPorCedula(cedula) {
-  for (const clase of CLASES) {
+  for (const clase of listas) {
     const estudiante = clase.estudiantes.find((item) => item.id === cedula);
     if (estudiante) return { estudiante, clase };
   }
@@ -121,7 +126,7 @@ function sanitizar(tableros) {
   const tokens = new Set();
   if (!tableros || typeof tableros !== "object") return limpio;
 
-  for (const clase of CLASES) {
+  for (const clase of listas) {
     const guardado = tableros[clase.id];
     if (!guardado || !Array.isArray(guardado.temas)) continue;
 
@@ -219,7 +224,7 @@ function gruposDeClase(clase) {
 }
 
 function asegurarGrupos() {
-  for (const clase of CLASES) {
+  for (const clase of listas) {
     const tablero = state.tableros[clase.id];
     if (tablero && tablero.semilla === SEMILLA) continue;
     state.tableros[clase.id] = { sembrado: true, semilla: SEMILLA, temas: gruposDeClase(clase) };
@@ -232,7 +237,7 @@ function cargar() {
     if (raw) {
       const data = JSON.parse(raw);
       if (data && typeof data === "object") {
-        if (CLASES.some((clase) => clase.id === data.claseId)) state.claseId = data.claseId;
+        if (listas.some((clase) => clase.id === data.claseId)) state.claseId = data.claseId;
         state.cupoNuevo = normalizarCupo(data.cupoNuevo);
         state.tableros = sanitizar(data.tableros);
       }
@@ -424,7 +429,7 @@ function render() {
 }
 
 function opcionesClase(idSeleccionado) {
-  return CLASES.map((item) => {
+  return listas.map((item) => {
     const marca = item.id === idSeleccionado ? " selected" : "";
     return `<option value="${item.id}"${marca}>${escapeHtml(item.etiqueta)} (${item.estudiantes.length})</option>`;
   }).join("");
@@ -689,10 +694,59 @@ function copiarEnlace(url, boton) {
   toast("Selecciona el enlace y cópialo.");
 }
 
-function entrar(cedula) {
+function cabecerasSupabase() {
+  if (!window.SUPABASE_URL || !window.SUPABASE_ANON_KEY) return null;
+  return {
+    apikey: window.SUPABASE_ANON_KEY,
+    Authorization: `Bearer ${window.SUPABASE_ANON_KEY}`,
+  };
+}
+
+async function cargarDesdeSupabase() {
+  const cabeceras = cabecerasSupabase();
+  if (!cabeceras) return;
+  try {
+    const [clasesRes, estudiantesRes] = await Promise.all([
+      fetch(`${window.SUPABASE_URL}/rest/v1/clases?select=id,etiqueta&order=id`, { headers: cabeceras }),
+      fetch(`${window.SUPABASE_URL}/rest/v1/estudiantes?select=cedula,nombre,clase_id&order=nombre`, { headers: cabeceras }),
+    ]);
+    if (!clasesRes.ok || !estudiantesRes.ok) return;
+    const clases = await clasesRes.json();
+    const estudiantes = await estudiantesRes.json();
+    if (!Array.isArray(clases) || clases.length === 0 || !Array.isArray(estudiantes)) return;
+    listas = clases.map((clase) => ({
+      id: clase.id,
+      etiqueta: clase.etiqueta,
+      estudiantes: estudiantes
+        .filter((item) => item.clase_id === clase.id)
+        .map((item) => ({ id: item.cedula, nombre: item.nombre })),
+    }));
+    if (!listas.some((clase) => clase.id === state.claseId)) state.claseId = listas[0].id;
+  } catch {
+    /* La página sigue con las listas locales si la red falla. */
+  }
+}
+
+async function esAdminRemoto(cedula) {
+  const cabeceras = cabecerasSupabase();
+  if (!cabeceras) return false;
+  try {
+    const respuesta = await fetch(`${window.SUPABASE_URL}/rest/v1/rpc/soy_admin`, {
+      method: "POST",
+      headers: { ...cabeceras, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_cedula: cedula }),
+    });
+    if (!respuesta.ok) return false;
+    return Boolean(await respuesta.json());
+  } catch {
+    return false;
+  }
+}
+
+async function entrar(cedula) {
   const error = document.querySelector("#error-ingreso");
   error.hidden = true;
-  if (cedula === ADMIN_CEDULA) {
+  if (cedula === ADMIN_CEDULA || await esAdminRemoto(cedula)) {
     sesion = { rol: "admin", cedula };
   } else {
     const propio = buscarPorCedula(cedula);
@@ -1093,4 +1147,4 @@ function iniciar() {
   anotarDesdeEnlace();
 }
 
-iniciar();
+cargarDesdeSupabase().finally(iniciar);

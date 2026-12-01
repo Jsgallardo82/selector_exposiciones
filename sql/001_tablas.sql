@@ -2,8 +2,8 @@
 -- Pégalo en el SQL Editor y ejecútalo una vez.
 -- Se puede volver a correr: no duplica clases, estudiantes ni políticas.
 --
--- El administrador entra con correo y contraseña (Authentication).
--- Después de crear ese usuario, registra su fila con el insert del final.
+-- El administrador es una fila de admins, con cédula y nombre.
+-- user_id queda vacío hasta que esa cuenta tenga correo y contraseña.
 -- Los estudiantes no tienen usuario de Authentication: entran con la cédula
 -- si está en estudiantes. Sus nombres y cédulas van en sql/002_estudiantes.sql,
 -- que no se sube al repositorio.
@@ -11,8 +11,9 @@
 -- Lo publica el capitán de ese tema.
 
 create table if not exists public.admins (
-  user_id uuid primary key references auth.users (id) on delete cascade,
-  nombre text,
+  cedula text primary key check (cedula ~ '^[0-9]{5,12}$'),
+  nombre text not null check (char_length(btrim(nombre)) > 0),
+  user_id uuid unique references auth.users (id) on delete set null,
   creado_en timestamptz not null default now()
 );
 
@@ -24,7 +25,10 @@ security definer
 set search_path = public
 as $$
   select exists (
-    select 1 from public.admins where user_id = auth.uid()
+    select 1
+    from public.admins
+    where user_id = auth.uid()
+       or cedula = nullif(auth.jwt() ->> 'cedula', '')
   );
 $$;
 
@@ -416,9 +420,4 @@ on conflict (id) do update
   set etiqueta = excluded.etiqueta,
       cupo_defecto = excluded.cupo_defecto;
 
--- Cuando el usuario de Authentication ya exista, descomenta y cambia el correo:
--- insert into public.admins (user_id, nombre)
--- select id, 'Docente'
--- from auth.users
--- where email = 'tu-correo@ejemplo.com'
--- on conflict (user_id) do nothing;
+-- La fila del administrador se crea en el SQL Editor y no se sube al repositorio.
