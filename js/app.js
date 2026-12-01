@@ -9,10 +9,14 @@ const state = {
   claseId: listas[0]?.id || "calixto-lunes",
   cupoNuevo: 6,
   tableros: {},
+  respaldoLocal: {},
 };
 
 let sesion = null;
 let arrastrandoId = null;
+let colaRemota = Promise.resolve();
+let revision = 0;
+let avisoRemoto = "";
 let scrollAlFinal = false;
 let avisoTimer = 0;
 let pestanaAdmin = "kanban";
@@ -239,12 +243,15 @@ function cargar() {
       if (data && typeof data === "object") {
         if (listas.some((clase) => clase.id === data.claseId)) state.claseId = data.claseId;
         state.cupoNuevo = normalizarCupo(data.cupoNuevo);
-        state.tableros = sanitizar(data.tableros);
+        const guardado = sanitizar(data.tableros);
+        if (usaRemoto()) state.respaldoLocal = guardado;
+        else state.tableros = guardado;
       }
     }
   } catch {
     /* Si el navegador bloquea el almacenamiento, el tablero sigue en memoria. */
   }
+  if (usaRemoto()) return;
   asegurarGrupos();
   guardar();
 }
@@ -278,9 +285,11 @@ function pintarCuentas() {
   if (sesion?.rol === "estudiante") {
     document.title = `Exposiciones · ${claseActual().etiqueta}`;
   }
-  document.querySelector("#pista").textContent = temas === 0
-    ? "Añade temas: cada columna es un grupo."
-    : `${temas} ${temas === 1 ? "tema" : "temas"} · la columna es el grupo.`;
+  document.querySelector("#pista").textContent = sesion?.rol === "estudiante"
+    ? "Arrástrate al grupo en el que te quieras anotar."
+    : temas === 0
+      ? "Añade temas: cada columna es un grupo."
+      : `${temas} ${temas === 1 ? "tema" : "temas"} · la columna es el grupo.`;
   pintarNotasEstudiante();
 }
 
@@ -303,12 +312,13 @@ function pintarNotasEstudiante() {
 
 function tarjeta(estudiante, tema, puesto) {
   const capitanFijo = puesto === "capitan" && sesion?.rol !== "admin";
-  const bloqueado = Boolean(tema?.cerrado && sesion?.rol !== "admin") || capitanFijo;
+  const ajena = sesion?.rol === "estudiante" && estudiante.id !== sesion.cedula;
+  const bloqueado = Boolean(tema?.cerrado && sesion?.rol !== "admin") || capitanFijo || ajena;
   const quitar = tema && !bloqueado
     ? `<button type="button" class="quitar" draggable="false" data-action="quitar" data-alumno="${estudiante.id}" aria-label="Quitar a ${escapeHtml(estudiante.nombre)} del tema">×</button>`
     : "";
   const posicion = typeof puesto === "number" ? `<span class="pos">${puesto}</span>` : "";
-  const clase = puesto === "capitan" ? "alumno alumno-capitan" : "alumno";
+  const clase = `${puesto === "capitan" ? "alumno alumno-capitan" : "alumno"}${ajena ? " ajena" : ""}`;
   return `<article class="${clase}" draggable="${bloqueado ? "false" : "true"}" data-alumno="${estudiante.id}" title="Identificación ${estudiante.id}">
     <span class="agarre" aria-hidden="true"></span>
     ${posicion}
@@ -345,8 +355,8 @@ function pintarTablero(tablero, temas) {
           <p>Créalos en la pestaña Grupos. Cada grupo es una columna de este kanban, con su propio cupo.</p>
         </div>`
       : `<div class="vacio-tablero">
-          <h2>Todavía no hay temas</h2>
-          <p>Escribe un tema arriba y pulsa Añadir tema. Después arrastra estudiantes desde la lista. Quienes queden en la misma columna forman el grupo, hasta el cupo de esa columna.</p>
+          <h2>Todavía no hay grupos</h2>
+          <p>Cuando el profesor los cree, arrástrate al que quieras. El cupo y el cierre los ves en cada columna.</p>
         </div>`;
     tablero.classList.remove("uno");
     return;
@@ -369,7 +379,7 @@ function pintarTablero(tablero, temas) {
       ? tarjeta(capitan, tema, "capitan")
       : `<p class="soltar soltar-capitan">${admin ? "Suelta al capitán" : "Lo elige el administrador"}</p>`;
     const hueco = tema.alumnos.length === 0
-      ? `<p class="soltar">${tema.cerrado ? "Grupo cerrado" : "Suelta integrantes aquí"}</p>`
+      ? `<p class="soltar">${tema.cerrado ? "Grupo cerrado" : (admin ? "Suelta integrantes aquí" : "Arrástrate aquí para anotarte")}</p>`
       : "";
     const botonCerrar = admin
       ? `<button type="button" class="btn btn-sec btn-chico" data-action="cerrar" data-tema="${tema.id}" data-cerrado="${tema.cerrado ? "0" : "1"}">${tema.cerrado ? "Abrir grupo" : "Cerrar grupo"}</button>`
@@ -381,14 +391,14 @@ function pintarTablero(tablero, temas) {
 
     return `<article class="${clase}" ${tema.cerrado && !admin ? "" : `data-drop="${tema.id}" data-rol="miembro"`} style="--tema:${tema.color}">
       <header class="col-cabeza">
-        <input class="nombre-tema" type="text" maxlength="80" value="${escapeHtml(tema.nombre)}" data-tema="${tema.id}" aria-label="Nombre del tema"${tema.cerrado && !admin ? " disabled" : ""}>
+        <input class="nombre-tema" type="text" maxlength="80" value="${escapeHtml(tema.nombre)}" data-tema="${tema.id}" aria-label="Nombre del tema"${admin ? "" : " disabled"}>
         <div class="cupo" title="Integrantes, incluido el capitán, y cupo máximo">
           <span class="ocupacion">${total}</span>
           <span>/</span>
-          <input class="cupo-input" type="number" min="1" max="30" value="${tema.limite}" data-tema="${tema.id}" aria-label="Cantidad de alumnos de ${escapeHtml(tema.nombre)}"${tema.cerrado && !admin ? " disabled" : ""}>
+          <input class="cupo-input" type="number" min="1" max="30" value="${tema.limite}" data-tema="${tema.id}" aria-label="Cantidad de alumnos de ${escapeHtml(tema.nombre)}"${admin ? "" : " disabled"}>
           <span class="cupo-leyenda">alumnos</span>
         </div>
-        ${tema.cerrado && !admin ? "" : `<button type="button" class="icono" data-action="eliminar" data-tema="${tema.id}" aria-label="Eliminar tema ${escapeHtml(tema.nombre)}">×</button>`}
+        ${admin ? `<button type="button" class="icono" data-action="eliminar" data-tema="${tema.id}" aria-label="Eliminar tema ${escapeHtml(tema.nombre)}">×</button>` : ""}
       </header>
       <p class="aviso-cupo"${excedido ? "" : " hidden"}>El grupo supera el cupo. Quita integrantes o súbelo.</p>
       <div class="cierre-fila">${marcaCerrado}${botonCerrar}</div>
@@ -497,7 +507,6 @@ function pintarAdmin() {
     : temas.map((tema) => {
       const total = ocupacion(tema);
       const excedido = total > tema.limite;
-      const enlace = escapeHtml(enlaceDe(tema));
       const capitan = tema.capitan ? estudiantePorId(tema.capitan) : null;
       const campoNota = (estudiante) => `<label class="nota-individual">Nota
           <input class="nota-input" type="number" min="0" max="5" step="0.1" inputmode="decimal" data-nota="alumno" data-tema="${tema.id}" data-alumno="${estudiante.id}" value="${textoNota(tema.notas?.[estudiante.id])}" placeholder="0.0" aria-label="Nota individual de ${escapeHtml(estudiante.nombre)}">
@@ -535,11 +544,6 @@ function pintarAdmin() {
           <button type="button" class="icono" data-action="eliminar" data-tema="${tema.id}" aria-label="Eliminar grupo ${escapeHtml(tema.nombre)}">×</button>
         </header>
         <p class="aviso-cupo"${excedido ? "" : " hidden"}>El grupo supera la cantidad de alumnos.</p>
-        <div class="enlace-grupo">
-          <label for="enlace-${tema.id}">Enlace para anotarse</label>
-          <input id="enlace-${tema.id}" type="text" readonly value="${enlace}">
-          <button type="button" class="btn btn-sec btn-chico" data-action="copiar" data-enlace="${enlace}">Copiar</button>
-        </div>
         <div class="cierre-fila">
           ${tema.cerrado ? `<span class="chip-cerrado">Cerrado</span>` : `<span class="estado-grupo">Abierto</span>`}
           <button type="button" class="btn btn-sec btn-chico" data-action="cerrar" data-tema="${tema.id}" data-cerrado="${tema.cerrado ? "0" : "1"}">${tema.cerrado ? "Abrir grupo" : "Cerrar grupo"}</button>
@@ -616,6 +620,8 @@ function aplicarSesion() {
   }
   if (!sesion) document.title = "Exposiciones";
   render();
+  if (usaRemoto()) sincronizarTablero();
+  else anotarDesdeEnlace();
 }
 
 function guardarEnlacePendiente() {
@@ -702,6 +708,151 @@ function cabecerasSupabase() {
   };
 }
 
+function usaRemoto() {
+  return Boolean(window.SUPABASE_URL && window.SUPABASE_ANON_KEY);
+}
+
+function encolar(trabajo) {
+  const siguiente = colaRemota.then(trabajo, trabajo);
+  colaRemota = siguiente.then(() => {}, () => {});
+  return siguiente;
+}
+
+async function rpc(nombre, args) {
+  const cabeceras = cabecerasSupabase();
+  if (!cabeceras) throw new Error("Sin conexión con Supabase.");
+  const respuesta = await fetch(`${window.SUPABASE_URL}/rest/v1/rpc/${nombre}`, {
+    method: "POST",
+    headers: { ...cabeceras, "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  const texto = await respuesta.text();
+  if (!respuesta.ok) {
+    let mensaje = "No se pudo guardar en la clase.";
+    try {
+      const cuerpo = JSON.parse(texto);
+      if (cuerpo.code === "PGRST202") mensaje = "Falta activar el tablero en Supabase. Ejecuta sql/004_tablero.sql.";
+      else if (cuerpo.message) mensaje = cuerpo.message;
+    } catch {
+      /* La respuesta no vino en JSON. */
+    }
+    throw new Error(mensaje);
+  }
+  return texto ? JSON.parse(texto) : null;
+}
+
+function temaDesdeRemoto(item) {
+  const notas = {};
+  if (item.notas && typeof item.notas === "object") {
+    for (const [id, valor] of Object.entries(item.notas)) {
+      const nota = Number(valor);
+      if (Number.isFinite(nota)) notas[id] = nota;
+    }
+  }
+  const grupal = item.nota_grupal == null ? null : Number(item.nota_grupal);
+  return {
+    id: item.id,
+    token: item.token,
+    nombre: item.nombre,
+    limite: normalizarCupo(item.limite),
+    color: item.color || PALETA[0],
+    capitan: item.capitan || null,
+    alumnos: Array.isArray(item.alumnos) ? item.alumnos.filter(Boolean) : [],
+    cerrado: Boolean(item.cerrado),
+    notaGrupal: Number.isFinite(grupal) ? grupal : null,
+    notas,
+  };
+}
+
+function serializarTema(tema) {
+  return {
+    id: tema.id,
+    token: tema.token,
+    nombre: tema.nombre,
+    limite: tema.limite,
+    color: tema.color,
+    cerrado: Boolean(tema.cerrado),
+    nota_grupal: tema.notaGrupal,
+    capitan: tema.capitan,
+    alumnos: tema.alumnos,
+    notas: tema.notas || {},
+  };
+}
+
+function mostrarRespaldoLocal() {
+  if (sesion?.rol !== "admin" || !state.respaldoLocal) return;
+  for (const [id, tablero] of Object.entries(state.respaldoLocal)) {
+    if (!state.tableros[id]?.temas?.length && tablero?.temas?.length) {
+      state.tableros[id] = tablero;
+    }
+  }
+  render();
+}
+
+async function traerTablero() {
+  if (!usaRemoto() || !sesion) return;
+  const visto = revision;
+  const claseId = state.claseId;
+  let remoto = await rpc("tablero", { p_cedula: sesion.cedula, p_clase: claseId });
+  if (visto !== revision || claseId !== state.claseId) return;
+  if (!Array.isArray(remoto)) remoto = [];
+  if (sesion.rol === "admin" && remoto.length === 0 && state.respaldoLocal?.[claseId]?.temas?.length) {
+    await rpc("importar_grupos", {
+      p_cedula: sesion.cedula,
+      p_clase: claseId,
+      p_grupos: state.respaldoLocal[claseId].temas.map(serializarTema),
+    });
+    delete state.respaldoLocal[claseId];
+    if (visto !== revision || claseId !== state.claseId) return;
+    remoto = await rpc("tablero", { p_cedula: sesion.cedula, p_clase: claseId });
+    if (visto !== revision || claseId !== state.claseId) return;
+    if (!Array.isArray(remoto)) remoto = [];
+  }
+  const temas = remoto.map(temaDesdeRemoto);
+  const previo = state.tableros[claseId]?.temas || [];
+  if (JSON.stringify(previo) === JSON.stringify(temas)) return;
+  state.tableros[claseId] = {
+    temas,
+    sembrado: true,
+    semilla: "remoto",
+  };
+  guardar();
+  render();
+}
+
+function sincronizarTablero() {
+  if (!usaRemoto() || !sesion) return Promise.resolve();
+  return encolar(async () => {
+    try {
+      await traerTablero();
+      avisoRemoto = "";
+    } catch (error) {
+      mostrarRespaldoLocal();
+      if (avisoRemoto !== error.message) {
+        avisoRemoto = error.message;
+        toast(error.message);
+      }
+    }
+  });
+}
+
+function persistirRemoto(trabajo) {
+  if (!usaRemoto() || !sesion) return;
+  revision += 1;
+  encolar(async () => {
+    try {
+      await trabajo();
+    } catch (error) {
+      toast(error.message);
+      try {
+        await traerTablero();
+      } catch {
+        mostrarRespaldoLocal();
+      }
+    }
+  });
+}
+
 async function cargarDesdeSupabase() {
   const cabeceras = cabecerasSupabase();
   if (!cabeceras) return;
@@ -761,7 +912,6 @@ async function entrar(cedula) {
   guardarSesion();
   guardar();
   aplicarSesion();
-  anotarDesdeEnlace();
 }
 
 function salir() {
@@ -805,6 +955,11 @@ function mover(alumnoId, temaId, rol = "miembro") {
   if (rol === "capitan" && yaCapitan) return;
   if (rol !== "capitan" && yaMiembro) return;
 
+  if (sesion?.rol === "estudiante" && alumnoId !== sesion.cedula) {
+    toast("Solo puedes anotarte tú.");
+    return;
+  }
+
   if (sesion?.rol !== "admin") {
     const origen = tableroActual().temas.find((tema) => tema.capitan === alumnoId || tema.alumnos.includes(alumnoId));
     if (origen?.cerrado || destino?.cerrado) {
@@ -823,6 +978,7 @@ function mover(alumnoId, temaId, rol = "miembro") {
   if (!destino) {
     guardar();
     render();
+    persistirMovimiento(alumnoId, null);
     return;
   }
 
@@ -836,9 +992,20 @@ function mover(alumnoId, temaId, rol = "miembro") {
   }
   guardar();
   render();
+  persistirMovimiento(alumnoId, destino.id, rol);
+}
+
+function persistirMovimiento(alumnoId, destinoId, rol = "integrante") {
+  persistirRemoto(() => rpc("mover_persona", {
+    p_actor: sesion.cedula,
+    p_alumno: alumnoId,
+    p_grupo: destinoId,
+    p_rol: rol === "capitan" ? "capitan" : "integrante",
+  }));
 }
 
 function agregarTema(nombre) {
+  if (sesion?.rol === "estudiante") return;
   const limpio = nombre.trim();
   if (!limpio) return;
   const temas = tableroActual().temas;
@@ -855,9 +1022,19 @@ function agregarTema(nombre) {
     notaGrupal: null,
     notas: {},
   });
+  const creado = temas[temas.length - 1];
   guardar();
   scrollAlFinal = true;
   render();
+  persistirRemoto(() => rpc("crear_grupo", {
+    p_cedula: sesion.cedula,
+    p_clase: state.claseId,
+    p_id: creado.id,
+    p_nombre: creado.nombre,
+    p_limite: creado.limite,
+    p_color: creado.color,
+    p_token: creado.token,
+  }));
 }
 
 function guardarNota(campo) {
@@ -882,6 +1059,12 @@ function guardarNota(campo) {
   campo.value = textoNota(valor);
   guardar();
   pintarAdmin();
+  persistirRemoto(() => rpc("guardar_nota", {
+    p_cedula: sesion.cedula,
+    p_grupo: tema.id,
+    p_alumno: campo.dataset.nota === "grupo" ? null : campo.dataset.alumno,
+    p_nota: valor,
+  }));
 }
 
 function cerrarGrupo(id, cerrado) {
@@ -897,9 +1080,22 @@ function cerrarGrupo(id, cerrado) {
   guardar();
   render();
   toast(cerrado ? `«${tema.nombre}» quedó cerrado.` : `«${tema.nombre}» volvió a abrirse.`);
+  persistirGrupo(tema);
+}
+
+function persistirGrupo(tema) {
+  if (!tema) return;
+  persistirRemoto(() => rpc("actualizar_grupo", {
+    p_cedula: sesion.cedula,
+    p_grupo: tema.id,
+    p_nombre: tema.nombre,
+    p_limite: tema.limite,
+    p_cerrado: Boolean(tema.cerrado),
+  }));
 }
 
 function eliminarTema(id) {
+  if (sesion?.rol !== "admin") return;
   const tema = buscarTema(id);
   if (!tema) return;
   const nombre = tema.nombre.trim() || "Sin nombre";
@@ -911,6 +1107,10 @@ function eliminarTema(id) {
   tableroActual().temas = tableroActual().temas.filter((item) => item.id !== id);
   guardar();
   render();
+  persistirRemoto(() => rpc("eliminar_grupo", {
+    p_cedula: sesion.cedula,
+    p_grupo: id,
+  }));
 }
 
 function zonaDe(evento) {
@@ -948,6 +1148,7 @@ function iniciar() {
   });
 
   document.querySelector("#reiniciar").addEventListener("click", () => {
+    if (sesion?.rol !== "admin") return;
     const temas = tableroActual().temas;
     if (temas.length === 0) {
       toast("Esta clase ya está vacía.");
@@ -955,9 +1156,15 @@ function iniciar() {
     }
     const etiqueta = claseActual().etiqueta;
     if (!window.confirm(`Se quitarán los temas y las asignaciones de ${etiqueta}. La otra clase no cambia.`)) return;
-    state.tableros[state.claseId] = { temas: [], sembrado: true, semilla: SEMILLA };
+    const claseId = state.claseId;
+    state.tableros[claseId] = { temas: [], sembrado: true, semilla: "remoto" };
+    if (state.respaldoLocal) delete state.respaldoLocal[claseId];
     guardar();
     render();
+    persistirRemoto(() => rpc("vaciar_clase", {
+      p_cedula: sesion.cedula,
+      p_clase: claseId,
+    }));
   });
 
   document.addEventListener("click", (evento) => {
@@ -988,6 +1195,10 @@ function iniciar() {
       guardarNota(nota);
       return;
     }
+    if (evento.target.matches(".cupo-input") && sesion?.rol === "admin") {
+      persistirGrupo(buscarTema(evento.target.dataset.tema));
+      return;
+    }
     const asignar = evento.target.closest("[data-action='asignar']");
     if (!asignar || !asignar.value) return;
     const valor = asignar.value;
@@ -1008,6 +1219,7 @@ function iniciar() {
     state.claseId = evento.target.value;
     guardar();
     render();
+    sincronizarTablero();
   });
 
   document.querySelector("#admin-form").addEventListener("submit", (evento) => {
@@ -1038,6 +1250,7 @@ function iniciar() {
 
   document.addEventListener("input", (evento) => {
     if (evento.target.matches(".cupo-input")) {
+      if (sesion?.rol !== "admin") return;
       const tema = buscarTema(evento.target.dataset.tema);
       const n = Number(evento.target.value);
       if (!tema || !Number.isInteger(n) || n < 1 || n > 30) return;
@@ -1060,6 +1273,7 @@ function iniciar() {
     }
 
     if (evento.target.matches(".nombre-tema")) {
+      if (sesion?.rol !== "admin") return;
       const tema = buscarTema(evento.target.dataset.tema);
       if (!tema || !evento.target.value.trim()) return;
       tema.nombre = evento.target.value;
@@ -1084,11 +1298,16 @@ function iniciar() {
     tema.nombre = limpio || evento.target.dataset.previo || "Sin nombre";
     evento.target.value = tema.nombre;
     guardar();
+    if (sesion?.rol === "admin") persistirGrupo(tema);
   });
 
   document.addEventListener("dragstart", (evento) => {
     const tarjetaEstudiante = evento.target.closest(".alumno");
-    if (!tarjetaEstudiante || evento.target.closest("button")) {
+    if (!tarjetaEstudiante || evento.target.closest("button") || tarjetaEstudiante.dataset.alumno == null) {
+      evento.preventDefault();
+      return;
+    }
+    if (sesion?.rol === "estudiante" && tarjetaEstudiante.dataset.alumno !== sesion.cedula) {
       evento.preventDefault();
       return;
     }
@@ -1144,7 +1363,13 @@ function iniciar() {
 
   sesion = leerSesion();
   aplicarSesion();
-  anotarDesdeEnlace();
+
+  setInterval(() => {
+    if (!sesion || !usaRemoto() || document.hidden || arrastrandoId) return;
+    const activo = document.activeElement;
+    if (activo && activo.matches("input, textarea, select")) return;
+    sincronizarTablero();
+  }, 5000);
 }
 
 cargarDesdeSupabase().finally(iniciar);

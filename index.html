@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Exposiciones</title>
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=4">
 </head>
 <body>
   <section id="ingreso" class="ingreso">
@@ -27,13 +27,13 @@
         <div>
           <p class="sobre-titulo">Física eléctrica</p>
           <h1>Exposiciones</h1>
-          <p class="pista" id="pista">Añade temas: cada columna es un grupo.</p>
+          <p class="pista" id="pista">Arrástrate al grupo en el que te quieras anotar.</p>
           <p class="detalle" id="sesion-estudiante"></p>
           <p class="detalle" id="notas-estudiante"></p>
         </div>
       </div>
 
-      <form id="form-tema" class="form-tema">
+      <form id="form-tema" class="form-tema" hidden>
         <input id="nombre-tema" type="text" maxlength="80" placeholder="Nuevo tema de exposición" aria-label="Nuevo tema de exposición" required>
         <label class="campo-cupo">Cupo
           <input id="cupo-nuevo" type="number" min="1" max="30" value="6" inputmode="numeric" aria-label="Cupo del tema nuevo">
@@ -43,7 +43,7 @@
 
       <div class="controles">
         <select id="clase" aria-label="Clase"></select>
-        <button type="button" id="reiniciar" class="btn btn-sec">Reiniciar</button>
+        <button type="button" id="reiniciar" class="btn btn-sec" hidden>Reiniciar</button>
         <button type="button" id="salir-estudiante" class="btn btn-sec">Salir</button>
       </div>
     </header>
@@ -52,7 +52,7 @@
       <aside class="bandeja" data-drop="pool">
         <div class="bandeja-cabeza">
           <div class="fila-titulo">
-            <h2>Sin tema</h2>
+            <h2>Sin grupo</h2>
             <span id="cuenta-libres" class="chip">0</span>
             <span id="de-total" class="detalle"></span>
           </div>
@@ -129,7 +129,7 @@
     </section>
   </div>
   <div id="aviso" class="aviso" role="status"></div>
-  <script src="js/config.js?v=3"></script>
-  <script src="js/app.js?v=3"></script>
+  <script src="js/config.js?v=4"></script>
+  <script src="js/app.js?v=4"></script>
 </body>
 </html>

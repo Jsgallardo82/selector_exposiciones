@@ -433,6 +433,9 @@ input.nombre-tema:focus {
 
 .alumno:active { cursor: grabbing; }
 
+.alumno.ajena,
+.alumno.ajena:active { cursor: default; }
+
 .agarre {
   width: 10px;
   height: 16px;
