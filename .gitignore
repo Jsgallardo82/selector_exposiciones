@@ -2,4 +2,6 @@
 js/data.js
 js/local.js
 sql/002_estudiantes.sql
+sql/005_don_bosco.sql
+sql/006_jueves_viernes.sql
 asistencia*.csv

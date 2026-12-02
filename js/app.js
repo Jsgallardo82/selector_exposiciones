@@ -175,6 +175,7 @@ function sanitizar(tableros) {
         cerrado: Boolean(tema.cerrado),
         notaGrupal: notaValida(tema.notaGrupal),
         notas,
+        presentacion: typeof tema.presentacion === "string" ? tema.presentacion : null,
       });
     }
 
@@ -340,6 +341,34 @@ function pintarLista() {
   lista.scrollTop = scroll;
 }
 
+function htmlPresentacion(tema, puedePublicar) {
+  const valor = typeof tema.presentacion === "string" ? tema.presentacion : "";
+  const esEnlace = valor.startsWith("https://");
+  const esArchivo = Boolean(valor) && !esEnlace;
+  if (!valor && !puedePublicar) return "";
+  const actual = !valor
+    ? `<p class="detalle">Sin presentación.</p>`
+    : esEnlace
+      ? `<a class="btn btn-sec btn-chico" href="${escapeHtml(valor)}" target="_blank" rel="noopener">Abrir enlace</a>`
+      : `<button type="button" class="btn btn-sec btn-chico" data-action="abrir-presentacion" data-tema="${tema.id}">Descargar archivo</button>`;
+  const publicar = puedePublicar
+    ? `<form class="form-presentacion" data-tema="${tema.id}">
+        <input class="enlace-presentacion" type="url" inputmode="url" placeholder="https://enlace de la presentación" maxlength="500" aria-label="Enlace de la presentación de ${escapeHtml(tema.nombre)}">
+        <button class="btn btn-sec btn-chico" type="submit">Guardar enlace</button>
+      </form>
+      <label class="btn btn-sec btn-chico archivo-presentacion">Subir archivo
+        <input type="file" data-action="subir-presentacion" data-tema="${tema.id}" accept=".pdf,.ppt,.pptx,.doc,.docx,application/pdf">
+      </label>
+      ${valor ? `<button type="button" class="btn btn-sec btn-chico" data-action="quitar-presentacion" data-tema="${tema.id}">Quitar</button>` : ""}`
+    : "";
+  return `<div class="presentacion">
+    <span class="capitan-etiqueta">Presentación</span>
+    ${actual}
+    ${esArchivo ? `<span class="detalle">${escapeHtml(valor.split("/").pop())}</span>` : ""}
+    ${publicar}
+  </div>`;
+}
+
 function pintarTablero(tablero, temas) {
   const scrollLeft = tablero.scrollLeft;
   const cuerpos = {};
@@ -402,6 +431,7 @@ function pintarTablero(tablero, temas) {
       </header>
       <p class="aviso-cupo"${excedido ? "" : " hidden"}>El grupo supera el cupo. Quita integrantes o súbelo.</p>
       <div class="cierre-fila">${marcaCerrado}${botonCerrar}</div>
+      ${htmlPresentacion(tema, admin || soyCapitan)}
       <div class="capitan"${zonaCapitan}>
         <span class="capitan-etiqueta">Capitán</span>
         ${fichaCapitan}
@@ -548,6 +578,7 @@ function pintarAdmin() {
           ${tema.cerrado ? `<span class="chip-cerrado">Cerrado</span>` : `<span class="estado-grupo">Abierto</span>`}
           <button type="button" class="btn btn-sec btn-chico" data-action="cerrar" data-tema="${tema.id}" data-cerrado="${tema.cerrado ? "0" : "1"}">${tema.cerrado ? "Abrir grupo" : "Cerrar grupo"}</button>
         </div>
+        ${htmlPresentacion(tema, true)}
         <label class="nota-grupal">Nota grupal
           <input class="nota-input" type="number" min="0" max="5" step="0.1" inputmode="decimal" data-nota="grupo" data-tema="${tema.id}" value="${textoNota(tema.notaGrupal)}" placeholder="0.0" aria-label="Nota grupal de ${escapeHtml(tema.nombre)}">
         </label>
@@ -761,6 +792,7 @@ function temaDesdeRemoto(item) {
     cerrado: Boolean(item.cerrado),
     notaGrupal: Number.isFinite(grupal) ? grupal : null,
     notas,
+    presentacion: typeof item.presentacion === "string" ? item.presentacion : null,
   };
 }
 
@@ -1021,6 +1053,100 @@ function persistirMovimiento(alumnoId, destinoId, rol = "integrante") {
   }));
 }
 
+const MIME_PRESENTACION = {
+  pdf: "application/pdf",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+
+function publicarEnlace(tema, valor) {
+  if (!tema || !sesion) return;
+  const enlace = valor.trim();
+  if (enlace && !enlace.startsWith("https://")) {
+    toast("El enlace tiene que empezar por https://");
+    return;
+  }
+  persistirRemoto(async () => {
+    await rpc("publicar_presentacion_cedula", {
+      p_cedula: sesion.cedula,
+      p_grupo: tema.id,
+      p_valor: enlace || null,
+    });
+    toast(enlace ? "Enlace guardado." : "Presentación quitada.");
+    await traerTablero();
+  });
+}
+
+function subirArchivoPresentacion(tema, archivo) {
+  if (!tema || !sesion || !archivo) return;
+  const extension = (archivo.name.split(".").pop() || "").toLowerCase();
+  if (!MIME_PRESENTACION[extension]) {
+    toast("El archivo debe ser PDF, PowerPoint o Word.");
+    return;
+  }
+  if (archivo.size > 20 * 1024 * 1024) {
+    toast("El archivo puede pesar hasta 20 MB.");
+    return;
+  }
+  persistirRemoto(async () => {
+    const ruta = await rpc("reservar_subida", {
+      p_cedula: sesion.cedula,
+      p_grupo: tema.id,
+      p_nombre: archivo.name,
+    });
+    const respuesta = await fetch(`${window.SUPABASE_URL}/storage/v1/object/presentaciones/${encodeURI(ruta)}`, {
+      method: "POST",
+      headers: {
+        ...cabecerasSupabase(),
+        "Content-Type": MIME_PRESENTACION[extension],
+        "x-upsert": "true",
+      },
+      body: archivo,
+    });
+    if (!respuesta.ok) {
+      let mensaje = "No se pudo subir el archivo.";
+      try {
+        mensaje = (await respuesta.json()).message || mensaje;
+      } catch {
+        /* La respuesta no vino en JSON. */
+      }
+      throw new Error(mensaje);
+    }
+    await rpc("publicar_presentacion_cedula", {
+      p_cedula: sesion.cedula,
+      p_grupo: tema.id,
+      p_valor: ruta,
+    });
+    toast("Archivo subido.");
+    await traerTablero();
+  });
+}
+
+async function abrirPresentacion(tema) {
+  if (!tema || !sesion) return;
+  try {
+    const ruta = await rpc("reservar_lectura", {
+      p_cedula: sesion.cedula,
+      p_grupo: tema.id,
+    });
+    const respuesta = await fetch(`${window.SUPABASE_URL}/storage/v1/object/presentaciones/${encodeURI(ruta)}`, {
+      headers: cabecerasSupabase(),
+    });
+    if (!respuesta.ok) throw new Error("No se pudo descargar el archivo.");
+    const blob = await respuesta.blob();
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = String(ruta).split("/").pop() || "presentacion";
+    enlace.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
 function agregarTema(nombre) {
   if (sesion?.rol === "estudiante") return;
   const limpio = nombre.trim();
@@ -1200,6 +1326,16 @@ function iniciar() {
       cerrarGrupo(cerrar.dataset.tema, cerrar.dataset.cerrado !== "0");
       return;
     }
+    const abrir = evento.target.closest("[data-action='abrir-presentacion']");
+    if (abrir) {
+      abrirPresentacion(buscarTema(abrir.dataset.tema));
+      return;
+    }
+    const quitarPresentacion = evento.target.closest("[data-action='quitar-presentacion']");
+    if (quitarPresentacion) {
+      publicarEnlace(buscarTema(quitarPresentacion.dataset.tema), "");
+      return;
+    }
     const eliminar = evento.target.closest("[data-action='eliminar']");
     if (eliminar) eliminarTema(eliminar.dataset.tema);
     const capitan = evento.target.closest("[data-action='capitan']");
@@ -1207,6 +1343,12 @@ function iniciar() {
   });
 
   document.addEventListener("change", (evento) => {
+    if (evento.target.matches("[data-action='subir-presentacion']")) {
+      const archivo = evento.target.files?.[0];
+      evento.target.value = "";
+      if (archivo) subirArchivoPresentacion(buscarTema(evento.target.dataset.tema), archivo);
+      return;
+    }
     const nota = evento.target.closest(".nota-input");
     if (nota) {
       guardarNota(nota);
@@ -1227,6 +1369,13 @@ function iniciar() {
   document.querySelector("#form-ingreso").addEventListener("submit", (evento) => {
     evento.preventDefault();
     entrar(cedulaLimpia(document.querySelector("#cedula").value));
+  });
+
+  document.addEventListener("submit", (evento) => {
+    const form = evento.target.closest(".form-presentacion");
+    if (!form) return;
+    evento.preventDefault();
+    publicarEnlace(buscarTema(form.dataset.tema), form.querySelector(".enlace-presentacion").value);
   });
 
   document.querySelector("#salir-estudiante").addEventListener("click", salir);

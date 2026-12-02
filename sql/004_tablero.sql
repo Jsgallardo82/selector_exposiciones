@@ -37,6 +37,7 @@ begin
       'color', grupos.color,
       'cerrado', grupos.cerrado,
       'nota_grupal', grupos.nota_grupal,
+      'presentacion', grupos.presentacion,
       'capitan', (
         select miembros.cedula
         from public.grupo_miembros as miembros

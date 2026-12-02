@@ -770,6 +770,41 @@ body.en-arrastre .soltar {
 
 .nota-grupal { margin: 0 12px 10px; }
 
+.presentacion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 0 10px 10px;
+}
+
+.presentacion .detalle,
+.presentacion .capitan-etiqueta { margin: 0; }
+
+.form-presentacion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
+.enlace-presentacion {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--linea);
+  border-radius: 9px;
+  background: #fff;
+}
+
+.archivo-presentacion input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
 .panel-admin > .nota-admin { margin-bottom: 16px; }
 
 .nota-input {
