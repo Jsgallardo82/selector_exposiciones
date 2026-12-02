@@ -770,16 +770,22 @@ body.en-arrastre .soltar {
 
 .nota-grupal { margin: 0 12px 10px; }
 
-.presentacion {
+.entregas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 10px 10px;
+}
+
+.entrega {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  margin: 0 10px 10px;
 }
 
-.presentacion .detalle,
-.presentacion .capitan-etiqueta { margin: 0; }
+.entrega .detalle,
+.entrega .capitan-etiqueta { margin: 0; }
 
 .form-presentacion {
   display: flex;
