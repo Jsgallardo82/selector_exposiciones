@@ -18,6 +18,7 @@ let colaRemota = Promise.resolve();
 let revision = 0;
 let avisoRemoto = "";
 let scrollAlFinal = false;
+let entregasAbiertas = new Set();
 let avisoTimer = 0;
 let pestanaAdmin = "kanban";
 let grupoKanban = "";
@@ -377,10 +378,22 @@ function htmlEntrega(tema, entrega, puedePublicar) {
   </div>`;
 }
 
+function recordarEntregas() {
+  entregasAbiertas = new Set(
+    [...document.querySelectorAll("details.entregas[open]")].map((nodo) => nodo.dataset.tema)
+  );
+}
+
 function htmlPresentacion(tema, puedePublicar, alFinal = false) {
   const bloques = ENTREGAS.map((entrega) => htmlEntrega(tema, entrega, puedePublicar)).filter(Boolean);
   if (bloques.length === 0) return "";
-  return `<div class="entregas${alFinal ? " entregas-pie" : ""}">${bloques.join("")}</div>`;
+  if (!alFinal) return `<div class="entregas">${bloques.join("")}</div>`;
+  const hayArchivo = ENTREGAS.some((entrega) => typeof tema[entrega.tipo] === "string" && tema[entrega.tipo]);
+  const abierto = entregasAbiertas.has(tema.id) ? " open" : "";
+  return `<details class="entregas entregas-pie" data-tema="${tema.id}"${abierto}>
+    <summary class="entregas-toggle${hayArchivo ? " con-archivo" : ""}">Entregas</summary>
+    <div class="entregas-lista">${bloques.join("")}</div>
+  </details>`;
 }
 
 function pintarTablero(tablero, temas) {
@@ -500,6 +513,7 @@ function aplicarPestana() {
 }
 
 function pintarAdmin() {
+  recordarEntregas();
   const clase = claseActual();
   const temas = tableroActual().temas;
   const libres = sinAsignar();
