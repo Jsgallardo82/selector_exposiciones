@@ -777,6 +777,20 @@ body.en-arrastre .soltar {
   margin: 0 10px 10px;
 }
 
+.columna > .entregas-pie {
+  flex: none;
+  max-height: 34%;
+  overflow: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--linea);
+}
+
+.grupo > .entregas-pie {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--linea);
+}
+
 .entrega {
   display: flex;
   flex-wrap: wrap;

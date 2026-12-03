@@ -377,10 +377,10 @@ function htmlEntrega(tema, entrega, puedePublicar) {
   </div>`;
 }
 
-function htmlPresentacion(tema, puedePublicar) {
+function htmlPresentacion(tema, puedePublicar, alFinal = false) {
   const bloques = ENTREGAS.map((entrega) => htmlEntrega(tema, entrega, puedePublicar)).filter(Boolean);
   if (bloques.length === 0) return "";
-  return `<div class="entregas">${bloques.join("")}</div>`;
+  return `<div class="entregas${alFinal ? " entregas-pie" : ""}">${bloques.join("")}</div>`;
 }
 
 function pintarTablero(tablero, temas) {
@@ -445,12 +445,13 @@ function pintarTablero(tablero, temas) {
       </header>
       <p class="aviso-cupo"${excedido ? "" : " hidden"}>El grupo supera el cupo. Quita integrantes o súbelo.</p>
       <div class="cierre-fila">${marcaCerrado}${botonCerrar}</div>
-      ${htmlPresentacion(tema, admin || soyCapitan)}
+      ${admin ? "" : htmlPresentacion(tema, soyCapitan)}
       <div class="capitan"${zonaCapitan}>
         <span class="capitan-etiqueta">Capitán</span>
         ${fichaCapitan}
       </div>
       <div class="cuerpo">${integrantes}${hueco}</div>
+      ${admin ? htmlPresentacion(tema, true, true) : ""}
     </article>`;
   }).join("");
 
@@ -592,7 +593,6 @@ function pintarAdmin() {
           ${tema.cerrado ? `<span class="chip-cerrado">Cerrado</span>` : `<span class="estado-grupo">Abierto</span>`}
           <button type="button" class="btn btn-sec btn-chico" data-action="cerrar" data-tema="${tema.id}" data-cerrado="${tema.cerrado ? "0" : "1"}">${tema.cerrado ? "Abrir grupo" : "Cerrar grupo"}</button>
         </div>
-        ${htmlPresentacion(tema, true)}
         <label class="nota-grupal">Nota grupal
           <input class="nota-input" type="number" min="0" max="5" step="0.1" inputmode="decimal" data-nota="grupo" data-tema="${tema.id}" value="${textoNota(tema.notaGrupal)}" placeholder="0.0" aria-label="Nota grupal de ${escapeHtml(tema.nombre)}">
         </label>
@@ -600,6 +600,7 @@ function pintarAdmin() {
         ${filaCapitan}
         <p class="capitan-etiqueta">Integrantes</p>
         ${filas || `<p class="detalle">Nadie más en el grupo.</p>`}
+        ${htmlPresentacion(tema, true, true)}
       </article>`;
     }).join("");
 

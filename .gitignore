@@ -4,4 +4,5 @@ js/local.js
 sql/002_estudiantes.sql
 sql/005_don_bosco.sql
 sql/006_jueves_viernes.sql
+sql/009_jueves_colsamiro.sql
 asistencia*.csv
