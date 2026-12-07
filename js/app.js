@@ -55,6 +55,140 @@ function textoNota(nota) {
   return nota == null ? "" : Number(nota).toFixed(1);
 }
 
+const RUBRICA = [
+  { id: "oral", etiqueta: "Expresión oral", detalle: "Se escucha, vocaliza y mantiene un ritmo claro." },
+  { id: "tecnico", etiqueta: "Lenguaje técnico", detalle: "Usa los términos del tema con propiedad." },
+  { id: "lectura", etiqueta: "Explicación propia", detalle: "Explica con sus palabras. Leer baja la nota." },
+  { id: "dominio", etiqueta: "Dominio del tema", detalle: "Entiende lo que dice y puede sostenerlo." },
+  { id: "organizacion", etiqueta: "Organización", detalle: "Ordena las ideas y usa el tiempo de su parte." },
+];
+
+function rubricaValida(valor, items = RUBRICA) {
+  if (!valor || typeof valor !== "object") return {};
+  const limpia = {};
+  for (const criterio of items) {
+    const nota = notaValida(valor[criterio.id]);
+    if (nota != null) limpia[criterio.id] = nota;
+  }
+  return limpia;
+}
+
+function promedioRubrica(rubrica, items = RUBRICA) {
+  return promedioNumero(items.map((criterio) => rubrica?.[criterio.id] ?? null));
+}
+
+const CRITERIOS_GRUPO = [
+  {
+    id: "diapositivas",
+    campo: "notaDiapositivas",
+    notaRemota: "nota_diapositivas",
+    rubrica: "rubricaDiapositivas",
+    remoto: "rubrica_diapositivas",
+    etiqueta: "Diapositivas",
+    items: [
+      { id: "contenido", etiqueta: "Contenido", detalle: "El fenómeno y las ideas del tema están en las láminas." },
+      { id: "lectura_visual", etiqueta: "Se leen", detalle: "Poco texto, buen contraste y se ven de lejos." },
+      { id: "orden", etiqueta: "Orden", detalle: "La secuencia arma el argumento." },
+      { id: "figuras", etiqueta: "Figuras", detalle: "Esquemas, fórmulas o imágenes ayudan a explicar." },
+      { id: "cuidado", etiqueta: "Cuidado", detalle: "Ortografía y redacción cuidadas." },
+    ],
+  },
+  {
+    id: "cuadernillo",
+    campo: "notaCuadernillo",
+    notaRemota: "nota_cuadernillo",
+    rubrica: "rubricaCuadernillo",
+    remoto: "rubrica_cuadernillo",
+    etiqueta: "Cuadernillo",
+    items: [
+      { id: "desarrollo", etiqueta: "Desarrollo", detalle: "El tema queda explicado por escrito." },
+      { id: "rigor", etiqueta: "Rigor", detalle: "Fórmulas, unidades y razonamiento están cuidados." },
+      { id: "ejemplos", etiqueta: "Ejemplos", detalle: "Hay ejemplos o ejercicios del tema." },
+      { id: "figuras_texto", etiqueta: "Figuras", detalle: "Diagramas o gráficas acompañan el texto." },
+      { id: "presentacion", etiqueta: "Presentación", detalle: "Orden, portada y redacción se pueden seguir." },
+    ],
+  },
+  {
+    id: "grupal",
+    campo: "notaGrupal",
+    notaRemota: "nota_grupal",
+    rubrica: "rubricaGrupal",
+    remoto: "rubrica_grupal",
+    etiqueta: "Exposición grupal",
+    items: [
+      { id: "reparto", etiqueta: "Reparto", detalle: "Todos participan y se nota el trabajo del grupo." },
+      { id: "cobertura", etiqueta: "Cobertura", detalle: "Entre todos cubren el tema." },
+      { id: "enlaces", etiqueta: "Enlaces", detalle: "El paso de una persona a otra se entiende." },
+      { id: "material", etiqueta: "Uso del material", detalle: "Usan diapositivas o cuadernillo para explicar, no para leerlos." },
+      { id: "cierre", etiqueta: "Cierre", detalle: "El grupo termina con una idea o conclusión." },
+    ],
+  },
+];
+
+const SIMULADOR = {
+  id: "simulador",
+  campo: "notaSimulador",
+  notaRemota: "nota_simulador",
+  rubrica: "rubricaSimulador",
+  remoto: "rubrica_simulador",
+  etiqueta: "Simulador",
+  items: [
+    { id: "modelo", etiqueta: "Modelo", detalle: "Representa el fenómeno físico." },
+    { id: "interaccion", etiqueta: "Interacción", detalle: "Se puede cambiar algo y ver el efecto." },
+    { id: "claridad", etiqueta: "Claridad", detalle: "Se entiende qué está mostrando." },
+    { id: "acuerdo", etiqueta: "Acuerdo", detalle: "Coincide con lo que el grupo expone." },
+    { id: "funcionamiento", etiqueta: "Funcionamiento", detalle: "Abre y corre durante la exposición." },
+  ],
+};
+
+function definicionGrupo(id) {
+  return CRITERIOS_GRUPO.find((criterio) => criterio.id === id) || (id === "simulador" ? SIMULADOR : null);
+}
+
+function criteriosGrupo(clase) {
+  const lista = CRITERIOS_GRUPO.slice();
+  if (clase?.evaluaSimulador) lista.push(SIMULADOR);
+  return lista;
+}
+
+function leerParRubrica(rubricaCruda, notaCruda, items) {
+  const rubrica = rubricaValida(rubricaCruda, items);
+  if (Object.keys(rubrica).length) {
+    return { rubrica, nota: promedioRubrica(rubrica, items) };
+  }
+  return { rubrica: {}, nota: notaValida(notaCruda) };
+}
+
+function promedioNumero(valores) {
+  const puestos = valores.filter((nota) => nota != null);
+  if (!puestos.length) return null;
+  return Math.round((puestos.reduce((suma, nota) => suma + nota, 0) / puestos.length) * 10) / 10;
+}
+
+function valoresPromedio(tema, clase, cedula) {
+  const valores = criteriosGrupo(clase).map((criterio) => tema[criterio.campo] ?? null);
+  if (cedula) valores.push(tema.notas?.[cedula] ?? null);
+  return valores;
+}
+
+function htmlPromedio(valores, total) {
+  const numero = promedioNumero(valores);
+  if (numero == null) return `<span class="promedio-nota">—</span>`;
+  const puestos = valores.filter((nota) => nota != null).length;
+  return `<span class="promedio-nota">${numero.toFixed(1)}</span><span class="fraccion-nota">${puestos}/${total}</span>`;
+}
+
+function htmlPromedioGrupo(tema, clase, personas) {
+  const numeros = personas
+    .map((persona) => promedioNumero(valoresPromedio(tema, clase, persona.id)))
+    .filter((nota) => nota != null);
+  if (!numeros.length) {
+    return htmlPromedio(criteriosGrupo(clase).map((criterio) => tema[criterio.campo] ?? null), criteriosGrupo(clase).length);
+  }
+  const media = Math.round((numeros.reduce((suma, nota) => suma + nota, 0) / numeros.length) * 10) / 10;
+  return `<span class="promedio-nota">${media.toFixed(1)}</span><span class="fraccion-nota">${numeros.length} est.</span>`;
+}
+
 function claseActual() {
   return listas.find((clase) => clase.id === state.claseId) || listas[0] || {
     id: state.claseId,
@@ -159,12 +293,28 @@ function sanitizar(tableros) {
       const presentes = new Set(alumnos);
       if (capitan) presentes.add(capitan);
       const notas = {};
+      const rubricas = {};
       if (tema.notas && typeof tema.notas === "object") {
         for (const id of presentes) {
           const nota = notaValida(tema.notas[id]);
           if (nota != null) notas[id] = nota;
         }
       }
+      if (tema.rubricas && typeof tema.rubricas === "object") {
+        for (const id of presentes) {
+          const rubrica = rubricaValida(tema.rubricas[id]);
+          if (!Object.keys(rubrica).length) continue;
+          rubricas[id] = rubrica;
+          const promedio = promedioRubrica(rubrica);
+          if (promedio == null) delete notas[id];
+          else notas[id] = promedio;
+        }
+      }
+      const partesGrupo = [CRITERIOS_GRUPO, SIMULADOR].flat().map((definicion) => [
+        definicion.id,
+        leerParRubrica(tema[definicion.rubrica], tema[definicion.campo], definicion.items),
+      ]);
+      const porCriterio = Object.fromEntries(partesGrupo);
       temas.push({
         id: tema.id,
         token,
@@ -174,8 +324,16 @@ function sanitizar(tableros) {
         capitan,
         alumnos,
         cerrado: Boolean(tema.cerrado),
-        notaGrupal: notaValida(tema.notaGrupal),
+        notaGrupal: porCriterio.grupal.nota,
+        notaDiapositivas: porCriterio.diapositivas.nota,
+        notaCuadernillo: porCriterio.cuadernillo.nota,
+        notaSimulador: porCriterio.simulador.nota,
+        rubricaGrupal: porCriterio.grupal.rubrica,
+        rubricaDiapositivas: porCriterio.diapositivas.rubrica,
+        rubricaCuadernillo: porCriterio.cuadernillo.rubrica,
+        rubricaSimulador: porCriterio.simulador.rubrica,
         notas,
+        rubricas,
         diapositiva: typeof tema.diapositiva === "string" ? tema.diapositiva : null,
         cuadernillo: typeof tema.cuadernillo === "string" ? tema.cuadernillo : null,
         html: typeof tema.html === "string" ? tema.html : null,
@@ -226,7 +384,15 @@ function gruposDeClase(clase) {
       alumnos: trozo.slice(1),
       cerrado: false,
       notaGrupal: null,
+      notaDiapositivas: null,
+      notaCuadernillo: null,
+      notaSimulador: null,
+      rubricaDiapositivas: {},
+      rubricaCuadernillo: {},
+      rubricaGrupal: {},
+      rubricaSimulador: {},
       notas: {},
+      rubricas: {},
     };
   });
 }
@@ -309,9 +475,19 @@ function pintarNotasEstudiante() {
     nodo.textContent = "Todavía no estás en un grupo.";
     return;
   }
-  const grupal = grupo.notaGrupal == null ? "sin nota" : grupo.notaGrupal.toFixed(1);
-  const propia = grupo.notas?.[sesion.cedula] == null ? "sin nota" : grupo.notas[sesion.cedula].toFixed(1);
-  nodo.textContent = `${grupo.nombre} · Nota del grupo ${grupal} · Tu nota ${propia}`;
+  const clase = claseActual();
+  const valores = valoresPromedio(grupo, clase, sesion.cedula);
+  const total = criteriosGrupo(clase).length + 1;
+  const numero = promedioNumero(valores);
+  const puestos = valores.filter((nota) => nota != null).length;
+  const promedio = numero == null ? "sin promedio" : `${numero.toFixed(1)} (${puestos}/${total})`;
+  const partes = criteriosGrupo(clase).map((criterio) => {
+    const nota = grupo[criterio.campo];
+    return `${criterio.etiqueta} ${nota == null ? "—" : nota.toFixed(1)}`;
+  });
+  const propia = grupo.notas?.[sesion.cedula];
+  partes.push(`Tu exposición ${propia == null ? "—" : propia.toFixed(1)}`);
+  nodo.textContent = `${grupo.nombre} · Promedio ${promedio} · ${partes.join(" · ")}`;
 }
 
 function tarjeta(estudiante, tema, puesto) {
@@ -509,7 +685,63 @@ function aplicarPestana() {
   });
   document.querySelector("#panel-resumen").hidden = pestanaAdmin !== "resumen";
   document.querySelector("#panel-grupos").hidden = pestanaAdmin !== "grupos";
+  document.querySelector("#panel-calificar").hidden = pestanaAdmin !== "calificar";
   document.querySelector("#panel-kanban").hidden = pestanaAdmin !== "kanban";
+}
+
+function personasDelTema(tema) {
+  const ids = [];
+  if (tema.capitan) ids.push(tema.capitan);
+  for (const id of tema.alumnos) ids.push(id);
+  return ids.map((id) => estudiantePorId(id)).filter(Boolean);
+}
+
+function botonRubrica(tema, criterioId, alumno, nota) {
+  const alumnoAttr = alumno ? ` data-alumno="${alumno}"` : "";
+  return `<button type="button" class="btn btn-sec btn-chico btn-rubrica" data-action="rubrica" data-criterio="${criterioId}" data-tema="${tema.id}"${alumnoAttr}>${nota == null ? "Calificar" : Number(nota).toFixed(1)}</button>`;
+}
+
+function htmlHoja(tema, clase) {
+  const criterios = criteriosGrupo(clase);
+  const personas = personasDelTema(tema);
+  const totalEstudiante = criterios.length + 1;
+  const cabezas = criterios.map((criterio) => `<th>${criterio.etiqueta}</th>`).join("");
+  const celdasGrupo = criterios.map((criterio) => `<td>${botonRubrica(tema, criterio.id, "", tema[criterio.campo])}</td>`).join("");
+  const filas = personas.map((persona) => {
+    const marca = persona.id === tema.capitan ? ` <span class="detalle">capitán</span>` : "";
+    const comunes = criterios.map((criterio) => `<td class="nota-comun">${tema[criterio.campo] == null ? "—" : tema[criterio.campo].toFixed(1)}</td>`).join("");
+    return `<tr>
+      <td class="nombre-integrante">${escapeHtml(persona.nombre)}${marca}</td>
+      ${comunes}
+      <td>${botonRubrica(tema, "individual", persona.id, tema.notas?.[persona.id])}</td>
+      <td>${htmlPromedio(valoresPromedio(tema, clase, persona.id), totalEstudiante)}</td>
+    </tr>`;
+  }).join("");
+  return `<article class="hoja-calificar" style="--tema:${tema.color}">
+    <header class="hoja-cabeza">
+      <h3>${escapeHtml(tema.nombre)}</h3>
+      <span class="detalle">${personas.length} / ${tema.limite}</span>
+    </header>
+    <table class="tabla-notas">
+      <thead>
+        <tr>
+          <th>Integrante</th>
+          ${cabezas}
+          <th>Exposición individual</th>
+          <th>Promedio</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="fila-grupo">
+          <th scope="row">Todo el grupo</th>
+          ${celdasGrupo}
+          <td>—</td>
+          <td>${htmlPromedioGrupo(tema, clase, personas)}</td>
+        </tr>
+        ${filas || `<tr><td class="detalle" colspan="${criterios.length + 3}">Nadie en el grupo.</td></tr>`}
+      </tbody>
+    </table>
+  </article>`;
 }
 
 function pintarAdmin() {
@@ -540,7 +772,7 @@ function pintarAdmin() {
       const capitan = tema.capitan ? estudiantePorId(tema.capitan) : null;
       return `<li>
         <strong>${escapeHtml(tema.nombre)}</strong>
-        <span>${ocupacion(tema)} / ${tema.limite} · grupal ${tema.notaGrupal == null ? "—" : tema.notaGrupal.toFixed(1)}</span>
+        <span>${ocupacion(tema)} / ${tema.limite} · promedio ${promedioNumero(valoresPromedio(tema, clase, null)) == null ? "—" : promedioNumero(valoresPromedio(tema, clase, null)).toFixed(1)}</span>
         <span>${capitan ? `Capitán: ${escapeHtml(capitan.nombre)}` : "Sin capitán"}</span>
         <span>${tema.cerrado ? "Cerrado" : "Abierto"}</span>
       </li>`;
@@ -567,14 +799,10 @@ function pintarAdmin() {
       const total = ocupacion(tema);
       const excedido = total > tema.limite;
       const capitan = tema.capitan ? estudiantePorId(tema.capitan) : null;
-      const campoNota = (estudiante) => `<label class="nota-individual">Nota
-          <input class="nota-input" type="number" min="0" max="5" step="0.1" inputmode="decimal" data-nota="alumno" data-tema="${tema.id}" data-alumno="${estudiante.id}" value="${textoNota(tema.notas?.[estudiante.id])}" placeholder="0.0" aria-label="Nota individual de ${escapeHtml(estudiante.nombre)}">
-        </label>`;
       const filaCapitan = capitan
         ? `<article class="admin-persona">
             <p class="alumno-nombre">${escapeHtml(capitan.nombre)}</p>
             <span class="acciones-persona">
-              ${campoNota(capitan)}
               <button type="button" class="btn btn-sec btn-chico" data-action="quitar" data-alumno="${capitan.id}">Quitar</button>
             </span>
           </article>`
@@ -585,7 +813,6 @@ function pintarAdmin() {
         return `<article class="admin-persona">
           <p class="alumno-nombre">${escapeHtml(estudiante.nombre)}</p>
           <span class="acciones-persona">
-            ${campoNota(estudiante)}
             <button type="button" class="btn btn-sec btn-chico" data-action="capitan" data-alumno="${estudiante.id}" data-tema="${tema.id}">Hacer capitán</button>
             <button type="button" class="btn btn-sec btn-chico" data-action="quitar" data-alumno="${estudiante.id}">Quitar</button>
           </span>
@@ -607,9 +834,6 @@ function pintarAdmin() {
           ${tema.cerrado ? `<span class="chip-cerrado">Cerrado</span>` : `<span class="estado-grupo">Abierto</span>`}
           <button type="button" class="btn btn-sec btn-chico" data-action="cerrar" data-tema="${tema.id}" data-cerrado="${tema.cerrado ? "0" : "1"}">${tema.cerrado ? "Abrir grupo" : "Cerrar grupo"}</button>
         </div>
-        <label class="nota-grupal">Nota grupal
-          <input class="nota-input" type="number" min="0" max="5" step="0.1" inputmode="decimal" data-nota="grupo" data-tema="${tema.id}" value="${textoNota(tema.notaGrupal)}" placeholder="0.0" aria-label="Nota grupal de ${escapeHtml(tema.nombre)}">
-        </label>
         <p class="capitan-etiqueta">Capitán</p>
         ${filaCapitan}
         <p class="capitan-etiqueta">Integrantes</p>
@@ -617,6 +841,18 @@ function pintarAdmin() {
         ${htmlPresentacion(tema, true, true)}
       </article>`;
     }).join("");
+
+  const simulador = document.querySelector("#evalua-simulador");
+  if (simulador && document.activeElement !== simulador) simulador.checked = Boolean(clase.evaluaSimulador);
+  const hojas = document.querySelector("#hojas-calificar");
+  if (hojas) {
+    const scrollHoja = document.querySelector("#panel-calificar")?.scrollTop || 0;
+    hojas.innerHTML = temas.length === 0
+      ? `<p class="vacio">Esta clase no tiene grupos.</p>`
+      : temas.map((tema) => htmlHoja(tema, clase)).join("");
+    const panelHoja = document.querySelector("#panel-calificar");
+    if (panelHoja && pestanaAdmin === "calificar") panelHoja.scrollTop = scrollHoja;
+  }
 
   const ver = document.querySelector("#admin-ver-grupo");
   if (!temas.some((tema) => tema.id === grupoKanban)) grupoKanban = "";
@@ -791,7 +1027,9 @@ async function rpc(nombre, args) {
     let mensaje = "No se pudo guardar en la clase.";
     try {
       const cuerpo = JSON.parse(texto);
-      if (cuerpo.code === "PGRST202") mensaje = "Falta activar el tablero en Supabase. Ejecuta sql/004_tablero.sql.";
+      if (cuerpo.code === "PGRST202" && (nombre === "guardar_nota" || nombre === "definir_simulador" || nombre === "guardar_rubrica")) {
+        mensaje = "Falta la hoja de notas en Supabase. Ejecuta sql/010_calificacion.sql.";
+      } else if (cuerpo.code === "PGRST202") mensaje = "Falta activar el tablero en Supabase. Ejecuta sql/004_tablero.sql.";
       else if (cuerpo.message) mensaje = cuerpo.message;
     } catch {
       /* La respuesta no vino en JSON. */
@@ -803,13 +1041,27 @@ async function rpc(nombre, args) {
 
 function temaDesdeRemoto(item) {
   const notas = {};
+  const rubricas = {};
   if (item.notas && typeof item.notas === "object") {
     for (const [id, valor] of Object.entries(item.notas)) {
       const nota = Number(valor);
       if (Number.isFinite(nota)) notas[id] = nota;
     }
   }
-  const grupal = item.nota_grupal == null ? null : Number(item.nota_grupal);
+  if (item.rubricas && typeof item.rubricas === "object") {
+    for (const [id, valor] of Object.entries(item.rubricas)) {
+      const rubrica = rubricaValida(valor);
+      if (!Object.keys(rubrica).length) continue;
+      rubricas[id] = rubrica;
+      const promedio = promedioRubrica(rubrica);
+      if (promedio == null) delete notas[id];
+      else notas[id] = promedio;
+    }
+  }
+  const porCriterio = Object.fromEntries([CRITERIOS_GRUPO, SIMULADOR].flat().map((definicion) => [
+    definicion.id,
+    leerParRubrica(item[definicion.remoto], item[definicion.notaRemota], definicion.items),
+  ]));
   return {
     id: item.id,
     token: item.token,
@@ -819,8 +1071,16 @@ function temaDesdeRemoto(item) {
     capitan: item.capitan || null,
     alumnos: Array.isArray(item.alumnos) ? item.alumnos.filter(Boolean) : [],
     cerrado: Boolean(item.cerrado),
-    notaGrupal: Number.isFinite(grupal) ? grupal : null,
+    notaGrupal: porCriterio.grupal.nota,
+    notaDiapositivas: porCriterio.diapositivas.nota,
+    notaCuadernillo: porCriterio.cuadernillo.nota,
+    notaSimulador: porCriterio.simulador.nota,
+    rubricaDiapositivas: porCriterio.diapositivas.rubrica,
+    rubricaCuadernillo: porCriterio.cuadernillo.rubrica,
+    rubricaGrupal: porCriterio.grupal.rubrica,
+    rubricaSimulador: porCriterio.simulador.rubrica,
     notas,
+    rubricas,
     diapositiva: typeof item.diapositiva === "string" ? item.diapositiva : null,
     cuadernillo: typeof item.cuadernillo === "string" ? item.cuadernillo : null,
     html: typeof item.html === "string" ? item.html : null,
@@ -937,10 +1197,11 @@ async function cargarDesdeSupabase() {
   const cabeceras = cabecerasSupabase();
   if (!cabeceras) return;
   try {
-    const [clasesRes, estudiantesRes] = await Promise.all([
-      fetch(`${window.SUPABASE_URL}/rest/v1/clases?select=id,etiqueta&order=id`, { headers: cabeceras }),
-      fetch(`${window.SUPABASE_URL}/rest/v1/estudiantes?select=cedula,nombre,clase_id&order=nombre`, { headers: cabeceras }),
-    ]);
+    let clasesRes = await fetch(`${window.SUPABASE_URL}/rest/v1/clases?select=id,etiqueta,evalua_simulador&order=id`, { headers: cabeceras });
+    if (!clasesRes.ok) {
+      clasesRes = await fetch(`${window.SUPABASE_URL}/rest/v1/clases?select=id,etiqueta&order=id`, { headers: cabeceras });
+    }
+    const estudiantesRes = await fetch(`${window.SUPABASE_URL}/rest/v1/estudiantes?select=cedula,nombre,clase_id&order=nombre`, { headers: cabeceras });
     if (!clasesRes.ok || !estudiantesRes.ok) return;
     const clases = await clasesRes.json();
     const estudiantes = await estudiantesRes.json();
@@ -948,6 +1209,7 @@ async function cargarDesdeSupabase() {
     listas = clases.map((clase) => ({
       id: clase.id,
       etiqueta: clase.etiqueta,
+      evaluaSimulador: Boolean(clase.evalua_simulador),
       estudiantes: estudiantes
         .filter((item) => item.clase_id === clase.id)
         .map((item) => ({ id: item.cedula, nombre: item.nombre })),
@@ -1142,7 +1404,6 @@ function subirArchivoPresentacion(tema, tipo, archivo) {
       headers: {
         ...cabecerasSupabase(),
         "Content-Type": MIME_PRESENTACION[extension],
-        "x-upsert": "true",
       },
       body: archivo,
     });
@@ -1206,7 +1467,15 @@ function agregarTema(nombre) {
     alumnos: [],
     cerrado: false,
     notaGrupal: null,
+    notaDiapositivas: null,
+    notaCuadernillo: null,
+    notaSimulador: null,
+    rubricaDiapositivas: {},
+    rubricaCuadernillo: {},
+    rubricaGrupal: {},
+    rubricaSimulador: {},
     notas: {},
+    rubricas: {},
   });
   const creado = temas[temas.length - 1];
   guardar();
@@ -1223,33 +1492,150 @@ function agregarTema(nombre) {
   }));
 }
 
+function notaDelCampo(tema, criterio, alumno) {
+  if (criterio === "diapositivas") return tema.notaDiapositivas;
+  if (criterio === "cuadernillo") return tema.notaCuadernillo;
+  if (criterio === "grupal") return tema.notaGrupal;
+  if (criterio === "simulador") return tema.notaSimulador;
+  return tema.notas?.[alumno];
+}
+
 function guardarNota(campo) {
   if (sesion?.rol !== "admin") return;
   const tema = buscarTema(campo.dataset.tema);
-  if (!tema) return;
+  const criterio = campo.dataset.criterio;
+  if (!tema || !criterio) return;
   const vacio = campo.value.trim() === "";
   const valor = vacio ? null : notaValida(campo.value);
   if (!vacio && valor == null) {
     toast("La nota va de 0.0 a 5.0.");
-    const previa = campo.dataset.nota === "grupo" ? tema.notaGrupal : tema.notas?.[campo.dataset.alumno];
-    campo.value = textoNota(previa);
+    campo.value = textoNota(notaDelCampo(tema, criterio, campo.dataset.alumno));
     return;
   }
-  if (campo.dataset.nota === "grupo") {
-    tema.notaGrupal = valor;
-  } else {
+  if (criterio === "diapositivas") tema.notaDiapositivas = valor;
+  else if (criterio === "cuadernillo") tema.notaCuadernillo = valor;
+  else if (criterio === "grupal") tema.notaGrupal = valor;
+  else if (criterio === "simulador") tema.notaSimulador = valor;
+  else {
     if (!tema.notas) tema.notas = {};
     if (valor == null) delete tema.notas[campo.dataset.alumno];
     else tema.notas[campo.dataset.alumno] = valor;
   }
   campo.value = textoNota(valor);
   guardar();
+  const panel = document.querySelector("#panel-calificar");
+  const scroll = panel ? panel.scrollTop : 0;
   pintarAdmin();
+  const panelNuevo = document.querySelector("#panel-calificar");
+  if (panelNuevo) panelNuevo.scrollTop = scroll;
   persistirRemoto(() => rpc("guardar_nota", {
     p_cedula: sesion.cedula,
     p_grupo: tema.id,
-    p_alumno: campo.dataset.nota === "grupo" ? null : campo.dataset.alumno,
+    p_alumno: criterio === "individual" ? campo.dataset.alumno : null,
     p_nota: valor,
+    p_criterio: criterio,
+  }));
+}
+
+function itemsRubrica(criterioId) {
+  if (!criterioId || criterioId === "individual") return RUBRICA;
+  return definicionGrupo(criterioId)?.items || RUBRICA;
+}
+
+function pintarPromedioRubrica() {
+  const items = itemsRubrica(document.querySelector("#form-rubrica").dataset.criterio);
+  const valores = items.map((criterio) => {
+    const campo = document.querySelector(`[data-rubrica="${criterio.id}"]`);
+    return campo ? notaValida(campo.value) : null;
+  });
+  const numero = promedioNumero(valores);
+  const puestos = valores.filter((nota) => nota != null).length;
+  document.querySelector("#rubrica-promedio").textContent = numero == null ? "—" : `${numero.toFixed(1)} · ${puestos}/${items.length}`;
+}
+
+function abrirRubrica(temaId, alumno, criterioId) {
+  const tema = buscarTema(temaId);
+  if (!tema || sesion?.rol !== "admin") return;
+  const individual = !criterioId || criterioId === "individual";
+  const definicion = individual ? null : definicionGrupo(criterioId);
+  const estudiante = individual ? estudiantePorId(alumno) : null;
+  if (individual && !estudiante) return;
+  if (!individual && !definicion) return;
+  const items = individual ? RUBRICA : definicion.items;
+  const actual = individual ? (tema.rubricas?.[alumno] || {}) : (tema[definicion.rubrica] || {});
+  const titulo = individual ? estudiante.nombre : definicion.etiqueta;
+  document.querySelector("#rubrica-tipo").textContent = individual ? "Exposición individual" : "Nota del grupo";
+  document.querySelector("#rubrica-titulo").textContent = titulo;
+  document.querySelector("#rubrica-tema").textContent = tema.nombre;
+  document.querySelector("#rubrica-nota-etiqueta").textContent = individual ? "Nota individual" : definicion.etiqueta;
+  document.querySelector("#rubrica-criterios").innerHTML = items.map((criterio) => `<label class="rubrica-fila">
+      <span>
+        <strong>${criterio.etiqueta}</strong>
+        <p class="detalle">${criterio.detalle}</p>
+      </span>
+      <input class="nota-input rubrica-input" type="number" min="0" max="5" step="0.1" inputmode="decimal" data-rubrica="${criterio.id}" value="${textoNota(actual[criterio.id])}" placeholder="—" aria-label="${escapeHtml(criterio.etiqueta)} de ${escapeHtml(titulo)}">
+    </label>`).join("");
+  const form = document.querySelector("#form-rubrica");
+  form.dataset.tema = tema.id;
+  form.dataset.alumno = individual ? alumno : "";
+  form.dataset.criterio = individual ? "individual" : definicion.id;
+  pintarPromedioRubrica();
+  document.querySelector("#modal-rubrica").showModal();
+}
+
+function guardarRubrica(evento) {
+  evento.preventDefault();
+  if (sesion?.rol !== "admin") return;
+  const form = evento.target;
+  const tema = buscarTema(form.dataset.tema);
+  const criterioId = form.dataset.criterio || "individual";
+  const alumno = form.dataset.alumno;
+  const items = itemsRubrica(criterioId);
+  const definicion = criterioId === "individual" ? null : definicionGrupo(criterioId);
+  if (!tema || (criterioId === "individual" && !alumno) || (criterioId !== "individual" && !definicion)) return;
+  const rubrica = {};
+  for (const criterio of items) {
+    const campo = form.querySelector(`[data-rubrica="${criterio.id}"]`);
+    const vacio = campo.value.trim() === "";
+    const valor = vacio ? null : notaValida(campo.value);
+    if (!vacio && valor == null) {
+      toast("La nota va de 0.0 a 5.0.");
+      campo.focus();
+      return;
+    }
+    if (valor != null) rubrica[criterio.id] = valor;
+  }
+  const promedio = promedioRubrica(rubrica, items);
+  if (criterioId === "individual") {
+    if (!tema.rubricas) tema.rubricas = {};
+    if (!tema.notas) tema.notas = {};
+    if (!Object.keys(rubrica).length) {
+      delete tema.rubricas[alumno];
+      delete tema.notas[alumno];
+    } else {
+      tema.rubricas[alumno] = rubrica;
+      tema.notas[alumno] = promedio;
+    }
+  } else if (!Object.keys(rubrica).length) {
+    tema[definicion.rubrica] = {};
+    tema[definicion.campo] = null;
+  } else {
+    tema[definicion.rubrica] = rubrica;
+    tema[definicion.campo] = promedio;
+  }
+  document.querySelector("#modal-rubrica").close();
+  guardar();
+  const panel = document.querySelector("#panel-calificar");
+  const scroll = panel ? panel.scrollTop : 0;
+  pintarAdmin();
+  const panelNuevo = document.querySelector("#panel-calificar");
+  if (panelNuevo) panelNuevo.scrollTop = scroll;
+  persistirRemoto(() => rpc("guardar_rubrica", {
+    p_cedula: sesion.cedula,
+    p_grupo: tema.id,
+    p_alumno: criterioId === "individual" ? alumno : null,
+    p_rubrica: rubrica,
+    p_criterio: criterioId,
   }));
 }
 
@@ -1383,6 +1769,8 @@ function iniciar() {
     if (eliminar) eliminarTema(eliminar.dataset.tema);
     const capitan = evento.target.closest("[data-action='capitan']");
     if (capitan) mover(capitan.dataset.alumno, capitan.dataset.tema, "capitan");
+    const rubrica = evento.target.closest("[data-action='rubrica']");
+    if (rubrica) abrirRubrica(rubrica.dataset.tema, rubrica.dataset.alumno || "", rubrica.dataset.criterio || "individual");
   });
 
   document.addEventListener("change", (evento) => {
@@ -1394,7 +1782,7 @@ function iniciar() {
       return;
     }
     const nota = evento.target.closest(".nota-input");
-    if (nota) {
+    if (nota && !nota.dataset.rubrica) {
       guardarNota(nota);
       return;
     }
@@ -1428,6 +1816,27 @@ function iniciar() {
 
   document.querySelector("#salir-estudiante").addEventListener("click", salir);
   document.querySelector("#salir-admin").addEventListener("click", salir);
+
+  document.querySelector("#form-rubrica").addEventListener("submit", guardarRubrica);
+  document.querySelector("#rubrica-cerrar").addEventListener("click", () => {
+    document.querySelector("#modal-rubrica").close();
+  });
+  document.querySelector("#rubrica-criterios").addEventListener("input", (evento) => {
+    if (evento.target.matches("[data-rubrica]")) pintarPromedioRubrica();
+  });
+
+  document.querySelector("#evalua-simulador").addEventListener("change", (evento) => {
+    if (sesion?.rol !== "admin") return;
+    const clase = claseActual();
+    clase.evaluaSimulador = evento.target.checked;
+    pintarAdmin();
+    if (!usaRemoto()) return;
+    persistirRemoto(() => rpc("definir_simulador", {
+      p_cedula: sesion.cedula,
+      p_clase: clase.id,
+      p_evalua: clase.evaluaSimulador,
+    }));
+  });
 
   document.querySelector("#admin-clase").addEventListener("change", (evento) => {
     state.claseId = evento.target.value;
@@ -1580,6 +1989,7 @@ function iniciar() {
 
   setInterval(() => {
     if (!sesion || !usaRemoto() || document.hidden || arrastrandoId) return;
+    if (document.querySelector("#modal-rubrica")?.open) return;
     const activo = document.activeElement;
     if (activo && activo.matches("input, textarea, select")) return;
     sincronizarTablero();

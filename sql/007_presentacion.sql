@@ -10,6 +10,44 @@ create table if not exists public.presentacion_permisos (
 
 alter table public.presentacion_permisos enable row level security;
 
+delete from public.presentacion_permisos as viejo
+where exists (
+  select 1
+  from public.presentacion_permisos as otro
+  where otro.ruta = viejo.ruta
+    and otro.ctid > viejo.ctid
+);
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_index as indice
+    join pg_class as tabla on tabla.oid = indice.indrelid
+    join pg_namespace as esquema on esquema.oid = tabla.relnamespace
+    where esquema.nspname = 'public'
+      and tabla.relname = 'presentacion_permisos'
+      and indice.indisunique
+      and indice.indpred is null
+      and indice.indexprs is null
+      and not coalesce((
+        select restriccion.condeferrable
+        from pg_constraint as restriccion
+        where restriccion.conindid = indice.indexrelid
+      ), false)
+      and (
+        select array_agg(atributo.attname order by clave.orden)
+        from unnest(indice.indkey) with ordinality as clave(attnum, orden)
+        join pg_attribute as atributo
+          on atributo.attrelid = tabla.oid
+         and atributo.attnum = clave.attnum
+      ) = array['ruta']::name[]
+  ) then
+    create unique index presentacion_permisos_ruta_key
+      on public.presentacion_permisos (ruta);
+  end if;
+end $$;
+
 create or replace function public.presentacion_permitida(p_ruta text, p_accion text)
 returns boolean
 language sql
@@ -94,11 +132,10 @@ begin
   ruta := p_grupo::text || '/' || left(base, 60) || '.' || extension;
 
   delete from public.presentacion_permisos where expira < now();
+  delete from public.presentacion_permisos as permiso
+  where permiso.ruta = ruta;
   insert into public.presentacion_permisos (ruta, accion, expira)
-  values (ruta, 'subir', now() + interval '10 minutes')
-  on conflict (ruta) do update
-    set accion = 'subir',
-        expira = excluded.expira;
+  values (ruta, 'subir', now() + interval '10 minutes');
   return ruta;
 end;
 $$;
@@ -124,11 +161,10 @@ begin
   end if;
 
   delete from public.presentacion_permisos where expira < now();
+  delete from public.presentacion_permisos as permiso
+  where permiso.ruta = ruta;
   insert into public.presentacion_permisos (ruta, accion, expira)
-  values (ruta, 'leer', now() + interval '5 minutes')
-  on conflict (ruta) do update
-    set accion = 'leer',
-        expira = excluded.expira;
+  values (ruta, 'leer', now() + interval '5 minutes');
   return ruta;
 end;
 $$;

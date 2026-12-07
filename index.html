@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Exposiciones</title>
-  <link rel="stylesheet" href="css/styles.css?v=9">
+  <link rel="stylesheet" href="css/styles.css?v=12">
 </head>
 <body>
   <section id="ingreso" class="ingreso">
@@ -82,6 +82,7 @@
     <nav class="pestanas" role="tablist" aria-label="Secciones de administración">
       <button type="button" data-pestana="kanban" aria-selected="true">Kanban</button>
       <button type="button" data-pestana="grupos" aria-selected="false">Grupos</button>
+      <button type="button" data-pestana="calificar" aria-selected="false">Calificar</button>
       <button type="button" data-pestana="resumen" aria-selected="false">Resumen</button>
     </nav>
     <section id="panel-resumen" class="panel-admin" role="tabpanel" hidden>
@@ -97,7 +98,7 @@
         </label>
         <button class="btn" type="submit">Crear grupo</button>
       </form>
-      <p class="nota-admin">Notas de 0.0 a 5.0. La grupal es de todo el equipo y la individual es de cada estudiante.</p>
+      <p class="nota-admin">Las notas se ponen en Calificar. Van de 0.0 a 5.0.</p>
       <div class="admin-rejilla">
         <section aria-label="Grupos de la clase">
           <h2>Grupos</h2>
@@ -108,6 +109,16 @@
           <div id="admin-libres" class="admin-libres"></div>
         </aside>
       </div>
+    </section>
+    <section id="panel-calificar" class="panel-admin" role="tabpanel" hidden>
+      <div class="calificar-barra">
+        <label class="simulador-clase">
+          <input id="evalua-simulador" type="checkbox">
+          Este salón entrega simulador
+        </label>
+        <p class="nota-admin">Cada nota se abre en una rúbrica de 0.0 a 5.0. El promedio usa las que ya tienen valor. Si el salón no entrega simulador, esa nota no entra.</p>
+      </div>
+      <div id="hojas-calificar"></div>
     </section>
     <section id="panel-kanban" class="panel-admin panel-kanban" role="tabpanel">
       <div class="kanban-filtro">
@@ -128,8 +139,21 @@
       </div>
     </section>
   </div>
+  <dialog id="modal-rubrica" class="modal-rubrica" aria-labelledby="rubrica-titulo">
+    <form id="form-rubrica" class="modal-cuerpo">
+      <p class="sobre-titulo" id="rubrica-tipo">Exposición individual</p>
+      <h2 id="rubrica-titulo"></h2>
+      <p id="rubrica-tema" class="detalle"></p>
+      <div id="rubrica-criterios"></div>
+      <p class="promedio-rubrica"><span id="rubrica-nota-etiqueta">Nota individual</span> <strong id="rubrica-promedio">—</strong></p>
+      <div class="modal-acciones">
+        <button type="button" id="rubrica-cerrar" class="btn btn-sec">Cerrar</button>
+        <button class="btn" type="submit">Guardar</button>
+      </div>
+    </form>
+  </dialog>
   <div id="aviso" class="aviso" role="status"></div>
-  <script src="js/config.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/config.js?v=12"></script>
+  <script src="js/app.js?v=12"></script>
 </body>
 </html>
