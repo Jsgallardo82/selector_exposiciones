@@ -1,6 +1,5 @@
--- La reserva de la subida respondía 400 porque usaba ON CONFLICT (ruta)
--- y esa tabla no tiene una clave única en la ruta.
--- Esta versión borra el permiso anterior y escribe uno nuevo.
+-- La reserva ya no usa ON CONFLICT.
+-- Guardar la ruta ya no borra filas de storage.objects: Supabase lo responde 401.
 -- Pégalo completo en el SQL Editor y ejecútalo una vez.
 -- No toca el tablero ni las notas.
 
@@ -57,9 +56,6 @@ begin
   delete from public.presentacion_permisos where expira < now();
   delete from public.presentacion_permisos as permiso
   where permiso.ruta = ruta;
-  delete from storage.objects
-  where bucket_id = 'presentaciones'
-    and name = ruta;
   insert into public.presentacion_permisos (ruta, accion, expira)
   values (ruta, 'subir', now() + interval '10 minutes');
   return ruta;
@@ -110,3 +106,56 @@ $$;
 
 grant execute on function public.reservar_subida(text, uuid, text, text) to anon, authenticated;
 grant execute on function public.reservar_lectura(text, uuid, text) to anon, authenticated;
+
+create or replace function public.publicar_presentacion_cedula(
+  p_cedula text,
+  p_grupo uuid,
+  p_tipo text,
+  p_valor text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+#variable_conflict use_variable
+declare
+  tipo text := lower(btrim(coalesce(p_tipo, '')));
+  limpio text := nullif(btrim(p_valor), '');
+  archivo_valido boolean;
+begin
+  if not public.puede_publicar_presentacion(p_cedula, p_grupo) then
+    raise exception 'Solo el capitán puede publicar las entregas de este tema';
+  end if;
+
+  if tipo = 'diapositiva' then
+    archivo_valido := limpio ~* ('^diapositivas/' || p_grupo::text || '/[^/[:space:]]+\.(ppt|pptx)$');
+  elsif tipo = 'cuadernillo' then
+    archivo_valido := limpio ~* ('^cuadernillos/' || p_grupo::text || '/[^/[:space:]]+\.(pdf|doc|docx)$');
+  elsif tipo = 'html' then
+    archivo_valido := limpio ~* ('^html/' || p_grupo::text || '/[^/[:space:]]+\.html?$');
+  else
+    raise exception 'Esa entrega no existe';
+  end if;
+
+  if limpio is not null and not (
+    char_length(limpio) <= 500
+    and (limpio ~ '^https://[^[:space:]]+$' or archivo_valido)
+  ) then
+    raise exception 'La entrega debe ser un enlace https o un archivo de ese tipo';
+  end if;
+
+  if tipo = 'diapositiva' then
+    update public.grupos set diapositiva = limpio where id = p_grupo;
+  elsif tipo = 'cuadernillo' then
+    update public.grupos set cuadernillo = limpio where id = p_grupo;
+  else
+    update public.grupos set html = limpio where id = p_grupo;
+  end if;
+  if not found then
+    raise exception 'Ese tema no existe';
+  end if;
+end;
+$$;
+
+grant execute on function public.publicar_presentacion_cedula(text, uuid, text, text) to anon, authenticated;

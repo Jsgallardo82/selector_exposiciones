@@ -294,11 +294,6 @@ begin
   if not found then
     raise exception 'Ese tema no existe';
   end if;
-
-  delete from storage.objects
-  where bucket_id = 'presentaciones'
-    and split_part(name, '/', 1) = grupo::text
-    and (limpio is null or name is distinct from limpio);
 end;
 $$;
 

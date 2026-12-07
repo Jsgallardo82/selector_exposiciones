@@ -203,11 +203,6 @@ begin
     raise exception 'Ese tema no existe';
   end if;
 
-  delete from storage.objects
-  where bucket_id = 'presentaciones'
-    and split_part(name, '/', 1) = p_grupo::text
-    and (limpio is null or name is distinct from limpio);
-
   delete from public.presentacion_permisos
   where ruta = p_grupo::text || '/' || split_part(coalesce(limpio, ''), '/', 2)
     and accion = 'subir';

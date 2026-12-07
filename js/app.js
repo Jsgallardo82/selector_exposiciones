@@ -1410,11 +1410,13 @@ function subirArchivoPresentacion(tema, tipo, archivo) {
     if (!respuesta.ok) {
       let mensaje = "No se pudo subir el archivo.";
       try {
-        mensaje = (await respuesta.json()).message || mensaje;
+        const cuerpo = await respuesta.json();
+        mensaje = cuerpo.message || cuerpo.error || mensaje;
       } catch {
         /* La respuesta no vino en JSON. */
       }
-      throw new Error(mensaje);
+      const yaEstaba = respuesta.status === 409 || /already exists|duplicate|keyalreadyexists/i.test(mensaje);
+      if (!yaEstaba) throw new Error(mensaje);
     }
     await rpc("publicar_presentacion_cedula", {
       p_cedula: sesion.cedula,

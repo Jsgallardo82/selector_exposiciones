@@ -279,9 +279,6 @@ begin
   delete from public.presentacion_permisos where expira < now();
   delete from public.presentacion_permisos as permiso
   where permiso.ruta = ruta;
-  delete from storage.objects
-  where bucket_id = 'presentaciones'
-    and name = ruta;
   insert into public.presentacion_permisos (ruta, accion, expira)
   values (ruta, 'subir', now() + interval '10 minutes');
   return ruta;
@@ -345,7 +342,6 @@ as $$
 declare
   tipo text := lower(btrim(coalesce(p_tipo, '')));
   limpio text := nullif(btrim(p_valor), '');
-  carpeta text;
   archivo_valido boolean;
 begin
   if not public.puede_publicar_presentacion(p_cedula, p_grupo) then
@@ -353,13 +349,10 @@ begin
   end if;
 
   if tipo = 'diapositiva' then
-    carpeta := 'diapositivas';
     archivo_valido := limpio ~* ('^diapositivas/' || p_grupo::text || '/[^/[:space:]]+\.(ppt|pptx)$');
   elsif tipo = 'cuadernillo' then
-    carpeta := 'cuadernillos';
     archivo_valido := limpio ~* ('^cuadernillos/' || p_grupo::text || '/[^/[:space:]]+\.(pdf|doc|docx)$');
   elsif tipo = 'html' then
-    carpeta := 'html';
     archivo_valido := limpio ~* ('^html/' || p_grupo::text || '/[^/[:space:]]+\.html?$');
   else
     raise exception 'Esa entrega no existe';
@@ -382,11 +375,6 @@ begin
   if not found then
     raise exception 'Ese tema no existe';
   end if;
-
-  delete from storage.objects
-  where bucket_id = 'presentaciones'
-    and name like carpeta || '/' || p_grupo::text || '/%'
-    and (limpio is null or name is distinct from limpio);
 end;
 $$;
 
