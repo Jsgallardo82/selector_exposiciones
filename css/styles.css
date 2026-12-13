@@ -887,6 +887,15 @@ body.en-arrastre .soltar {
   margin-bottom: 14px;
 }
 
+.calificar-barra .btn {
+  margin-left: auto;
+}
+
+.calificar-barra .nota-admin {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .simulador-clase {
   display: inline-flex;
   align-items: center;

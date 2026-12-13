@@ -178,6 +178,205 @@ function htmlPromedio(valores, total) {
   return `<span class="promedio-nota">${numero.toFixed(1)}</span><span class="fraccion-nota">${puestos}/${total}</span>`;
 }
 
+function temaDelAlumno(cedula) {
+  return tableroActual().temas.find((tema) => tema.capitan === cedula || tema.alumnos.includes(cedula)) || null;
+}
+
+function filasNotas() {
+  const clase = claseActual();
+  return clase.estudiantes
+    .map((estudiante) => {
+      const tema = temaDelAlumno(estudiante.id);
+      const nota = tema ? promedioNumero(valoresPromedio(tema, clase, estudiante.id)) : null;
+      return {
+        nombre: estudiante.nombre,
+        nota,
+      };
+    })
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" }));
+}
+
+function xmlExcel(valor) {
+  return String(valor)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function crc32(datos) {
+  let crc = ~0;
+  for (let i = 0; i < datos.length; i += 1) {
+    crc ^= datos[i];
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+    }
+  }
+  return (~crc) >>> 0;
+}
+
+function unirBytes(partes) {
+  const total = partes.reduce((suma, parte) => suma + parte.length, 0);
+  const salida = new Uint8Array(total);
+  let cursor = 0;
+  partes.forEach((parte) => {
+    salida.set(parte, cursor);
+    cursor += parte.length;
+  });
+  return salida;
+}
+
+function zipAlmacenado(archivos) {
+  const encoder = new TextEncoder();
+  const bloques = [];
+  const centrales = [];
+  let offset = 0;
+  archivos.forEach((archivo) => {
+    const nombre = encoder.encode(archivo.nombre);
+    const datos = encoder.encode(archivo.texto);
+    const crc = crc32(datos);
+    const local = new Uint8Array(30 + nombre.length);
+    const vistaLocal = new DataView(local.buffer);
+    vistaLocal.setUint32(0, 0x04034b50, true);
+    vistaLocal.setUint16(4, 20, true);
+    vistaLocal.setUint32(14, crc, true);
+    vistaLocal.setUint32(18, datos.length, true);
+    vistaLocal.setUint32(22, datos.length, true);
+    vistaLocal.setUint16(26, nombre.length, true);
+    local.set(nombre, 30);
+    bloques.push(local, datos);
+    const central = new Uint8Array(46 + nombre.length);
+    const vistaCentral = new DataView(central.buffer);
+    vistaCentral.setUint32(0, 0x02014b50, true);
+    vistaCentral.setUint16(4, 20, true);
+    vistaCentral.setUint16(6, 20, true);
+    vistaCentral.setUint32(16, crc, true);
+    vistaCentral.setUint32(20, datos.length, true);
+    vistaCentral.setUint32(24, datos.length, true);
+    vistaCentral.setUint16(28, nombre.length, true);
+    vistaCentral.setUint32(42, offset, true);
+    central.set(nombre, 46);
+    centrales.push(central);
+    offset += local.length + datos.length;
+  });
+  const directorio = unirBytes(centrales);
+  const cierre = new Uint8Array(22);
+  const vistaCierre = new DataView(cierre.buffer);
+  vistaCierre.setUint32(0, 0x06054b50, true);
+  vistaCierre.setUint16(8, archivos.length, true);
+  vistaCierre.setUint16(10, archivos.length, true);
+  vistaCierre.setUint32(12, directorio.length, true);
+  vistaCierre.setUint32(16, offset, true);
+  return unirBytes(bloques.concat(directorio, cierre));
+}
+
+function hojaNotas(filas) {
+  const encabezado = ["Nombre", "Nota final"].map((texto, indice) => {
+    const columna = "AB"[indice];
+    return `<c r="${columna}1" t="inlineStr" s="1"><is><t>${xmlExcel(texto)}</t></is></c>`;
+  }).join("");
+  const cuerpo = filas.map((fila, indice) => {
+    const n = indice + 2;
+    const nota = fila.nota == null
+      ? ""
+      : `<c r="B${n}" s="2"><v>${fila.nota.toFixed(1)}</v></c>`;
+    return `<row r="${n}"><c r="A${n}" t="inlineStr"><is><t>${xmlExcel(fila.nombre)}</t></is></c>${nota}</row>`;
+  }).join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <cols>
+    <col min="1" max="1" width="42" customWidth="1"/>
+    <col min="2" max="2" width="14" customWidth="1"/>
+  </cols>
+  <sheetData>
+    <row r="1">${encabezado}</row>
+    ${cuerpo}
+  </sheetData>
+</worksheet>`;
+}
+
+function libroNotas(filas) {
+  const archivos = [
+    {
+      nombre: "[Content_Types].xml",
+      texto: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`,
+    },
+    {
+      nombre: "_rels/.rels",
+      texto: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`,
+    },
+    {
+      nombre: "xl/workbook.xml",
+      texto: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="Notas" sheetId="1" r:id="rId1"/></sheets>
+</workbook>`,
+    },
+    {
+      nombre: "xl/_rels/workbook.xml.rels",
+      texto: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`,
+    },
+    {
+      nombre: "xl/styles.xml",
+      texto: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>
+  <fonts count="2">
+    <font><sz val="11"/><name val="Calibri"/></font>
+    <font><b/><sz val="11"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="1"><fill><patternFill patternType="none"/></fill></fills>
+  <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="3">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+    <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+  </cellXfs>
+</styleSheet>`,
+    },
+    { nombre: "xl/worksheets/sheet1.xml", texto: hojaNotas(filas) },
+  ];
+  return zipAlmacenado(archivos);
+}
+
+function nombreArchivoNotas() {
+  const etiqueta = (claseActual().etiqueta || "clase").replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
+  return `Notas ${etiqueta}.xlsx`;
+}
+
+function descargarNotas() {
+  if (sesion?.rol !== "admin") return;
+  const filas = filasNotas();
+  if (!filas.length) {
+    toast("Esta clase no tiene estudiantes.");
+    return;
+  }
+  const blob = new Blob([libroNotas(filas)], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = nombreArchivoNotas();
+  enlace.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function htmlPromedioGrupo(tema, clase, personas) {
   const numeros = personas
     .map((persona) => promedioNumero(valoresPromedio(tema, clase, persona.id)))
@@ -1827,6 +2026,7 @@ function iniciar() {
     if (evento.target.matches("[data-rubrica]")) pintarPromedioRubrica();
   });
 
+  document.querySelector("#descargar-notas").addEventListener("click", descargarNotas);
   document.querySelector("#evalua-simulador").addEventListener("change", (evento) => {
     if (sesion?.rol !== "admin") return;
     const clase = claseActual();
